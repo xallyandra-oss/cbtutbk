@@ -1231,6 +1231,93 @@
       gap: 8px;
     }
 
+
+    /* ================= TEMA AURORA: gelap, gradasi ungu, biru, dan magenta =================
+       Menumpang mode gelap (body.dark-mode), lalu mengganti warnanya. Tema lain tidak tersentuh. */
+    body.theme-aurora, body.theme-aurora .anbk {
+      --primary: #b9a2ff; --primary-dark: #dccfff; --primary-light: rgba(167, 139, 250, 0.2); --secondary: #22d3ee;
+    }
+    body.theme-aurora {
+      --aurora-btn: linear-gradient(100deg, #6d3df0, #b526c4);
+      --aurora-bar: linear-gradient(110deg, #33208f, #6b2796 60%, #a3277f);
+      --bg-body: #15112f; --bg-card: #241d52; --aurora-inset: #1a1540;
+      --text-main: #f5f3ff; --text-muted: #bdb5e0; --border: #443a7d;
+      --success: #4ade80; --success-light: rgba(74, 222, 128, 0.16);
+      --warning: #fbbf5c; --warning-light: rgba(251, 191, 92, 0.16);
+      --danger: #ff8fa3; --danger-light: rgba(255, 143, 163, 0.16);
+      --chart-line: #22d3ee; --chart-track: #3a3170; --chart-grid: #443a7d;
+      --radius: 18px;
+      --shadow-sm: 0 8px 24px rgba(8, 4, 30, 0.35); --shadow-md: 0 10px 28px rgba(8, 4, 30, 0.45); --shadow-lg: 0 18px 44px rgba(8, 4, 30, 0.6);
+      color-scheme: dark;
+    }
+    body.theme-aurora::before {
+      content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+      background: radial-gradient(60vmax 50vmax at 100% 0%, rgba(217, 70, 190, 0.5), transparent 70%),
+        radial-gradient(60vmax 50vmax at 100% 100%, rgba(20, 184, 166, 0.36), transparent 70%),
+        linear-gradient(160deg, #3b2bb0, #15112f 62%);
+    }
+    body.theme-aurora .card, body.theme-aurora .stat-card, body.theme-aurora .modal-box, body.theme-aurora .print-hub-tile {
+      background: linear-gradient(150deg, #322873, #241d52 55%, #3b2060) !important; color: var(--text-main) !important; border-color: #51458f !important;
+    }
+    body.theme-aurora .bank-card, body.theme-aurora .q-item, body.theme-aurora .student-exam-card, body.theme-aurora .snapshot-card { background: linear-gradient(150deg, #322873, #241d52 60%); border-radius: 16px; }
+    body.theme-aurora .modal-box { border: 1px solid #51458f; border-radius: 20px; }
+    body.theme-aurora .modal-footer { background: rgba(16, 11, 44, 0.45); }
+    body.theme-aurora .fs-lock-box { background: var(--bg-card); }
+    body.theme-aurora .topbar { background: #211a4d !important; border-color: var(--border) !important; }
+    body.theme-aurora #topbarSchoolTitle, body.theme-aurora #topbarTeacherName { color: var(--text-main) !important; }
+    body.theme-aurora .sidebar { background: linear-gradient(185deg, #2a1f7a, #1c1546 45%, #4a1b62); }
+    body.theme-aurora .sidebar-version-box { color: #cfc8ee; }
+    body.theme-aurora .nav-btn { border-radius: 12px; }
+    body.theme-aurora .nav-btn.active, body.theme-aurora .btn-primary, body.theme-aurora .q-type-chips button.active,
+    body.theme-aurora .anbk-pill:not(.red):not(.green):not(.yellow):not(.ghost) { background: var(--aurora-btn); color: #fff; }
+    body.theme-aurora .btn-primary:hover:not(:disabled) { background: var(--aurora-btn); filter: brightness(1.12); }
+    body.theme-aurora .btn-success, body.theme-aurora .btn-success:hover:not(:disabled) { background: #15803d; }
+    body.theme-aurora .btn-warning { background: #b45309; }
+    body.theme-aurora .btn-danger, body.theme-aurora .btn-danger:hover:not(:disabled) { background: #be123c; }
+    body.theme-aurora .btn-outline { background: #2f2668 !important; color: var(--text-main) !important; border-color: #6656ab !important; }
+    body.theme-aurora .btn-outline:hover:not(:disabled) { background: #3d3282 !important; }
+    body.theme-aurora .badge-gray { background: #40367a; color: #e4dfff; }
+    body.theme-aurora .form-group label { color: #d9d2f7; }
+    body.theme-aurora .form-control, body.theme-aurora input.form-control, body.theme-aurora select.form-control, body.theme-aurora textarea.form-control {
+      background: var(--aurora-inset) !important; color: var(--text-main) !important; border-color: #6656ab !important;
+    }
+    body.theme-aurora .form-control::placeholder { color: #9c93c8; }
+    body.theme-aurora .form-control:focus { border-color: #22d3ee !important; box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.22); }
+    body.theme-aurora .data-table th { background: #33297a !important; color: #ece7ff !important; border-color: var(--border) !important; }
+    body.theme-aurora .data-table td { border-color: var(--border) !important; color: var(--text-main); }
+    body.theme-aurora table.data-table tr:hover td { background: #342a70; }
+    body.theme-aurora .match-node-card, body.theme-aurora .seat-box { background: var(--aurora-inset) !important; border-color: #6656ab !important; color: var(--text-main) !important; }
+    body.theme-aurora .match-node-card.selected-active, body.theme-aurora .match-node-card:hover { border-color: var(--primary) !important; }
+    body.theme-aurora .match-node-card.connected { border-color: var(--success) !important; }
+    /* Ikon angka ringkas berwarna-warni seperti kartu pada gambar acuan */
+    body.theme-aurora .stat-icon { border-radius: 16px; background: linear-gradient(140deg, #7c3aed, #c026d3) !important; color: #fff !important; }
+    body.theme-aurora .stat-card:nth-child(4n+2) .stat-icon { background: linear-gradient(140deg, #0e7490, #2563eb) !important; }
+    body.theme-aurora .stat-card:nth-child(4n+3) .stat-icon { background: linear-gradient(140deg, #be123c, #ea580c) !important; }
+    body.theme-aurora .stat-card:nth-child(4n) .stat-icon { background: linear-gradient(140deg, #047857, #0d9488) !important; }
+    /* Kotak yang warnanya ditulis langsung di elemen. Hasil cetak (tulisan hitam) dan kode QR tetap putih. */
+    body.theme-aurora :is(div, label, td, tr):is([style*="background:#fff;"], [style*="background:#f8fafc"], [style*="background:#f1f5f9"], [style*="background:#e2e8f0"], [style*="background:#fefce8"], [style*="background:#f0f9ff"], [style*="background:#eff6ff"], [style*="gradient(135deg,#eff6ff"]):not([style*="color:#000"]):not(#printArea *):not(#printPreviewArea *) {
+      background: var(--aurora-inset) !important; border-color: var(--border) !important;
+    }
+    body.theme-aurora :is(div, p, span, label):is([style*="color:#64748b"], [style*="color:#334155"], [style*="color:#0369a1"], [style*="color:#854d0e"], [style*="color:#92400e"]):not(#printArea *):not(#printPreviewArea *) { color: var(--text-muted) !important; }
+    body.theme-aurora [style*="background:var(--primary-dark)"] { background: var(--aurora-bar) !important; }
+    /* Layar masuk dan layar siswa */
+    body.theme-aurora .login-hero, body.theme-aurora .student-shell { background: radial-gradient(70vmax 50vmax at 100% 0%, rgba(217, 70, 190, 0.6), transparent 70%), radial-gradient(60vmax 50vmax at 0% 100%, rgba(20, 184, 166, 0.45), transparent 70%), linear-gradient(150deg, #3b2bb0, #1b1546); }
+    body.theme-aurora .student-shell .anbk-header, body.theme-aurora .exam-runner-wrapper::before { background: var(--aurora-bar); }
+    body.theme-aurora .anbk-panel, body.theme-aurora .login-side { background: #1c1644; }
+    body.theme-aurora .anbk-panel-icon, body.theme-aurora .review-row.head { background: var(--aurora-bar); }
+    body.theme-aurora .anbk-user-icon { background: #dccfff; color: #33208f; }
+    body.theme-aurora .exam-finish-screen { background: linear-gradient(#5a249a 190px, var(--bg-body) 190px); }
+    body.theme-aurora .exam-drawer-head { background: #33297a; color: #fff; }
+    body.theme-aurora .review-subject { background: #33297a; border-color: #6656ab; color: #ece7ff; }
+    body.theme-aurora .review-section { color: #dccfff; }
+    body.theme-aurora .review-no { color: #dccfff; border-color: #a78bfa; }
+    body.theme-aurora .option-choice-card.selected .option-mark, body.theme-aurora .login-sample button.selected .option-mark { border-color: #b26bff; background: #b26bff; }
+    body.theme-aurora .bs-table .bs-pick input { accent-color: #b26bff; }
+    body.theme-aurora .exam-footer input { accent-color: #ffc107; }
+    body.theme-aurora .q-num-btn.current, body.theme-aurora .exam-legend i.current { background: #7c3aed; border-color: #dccfff; }
+    body.theme-aurora .access-notice[data-state="SOON"] { background: #4a3517; border-color: #b98a2f; color: #ffe7b0; }
+    body.theme-aurora .access-notice[data-state="EXPIRED"] { background: #551d3b; border-color: #c2577f; color: #ffd9e2; }
+    #studentDashboardView:not(.hidden) ~ .v60-theme-bar .v60-theme-dot[data-theme="aurora"] { display: block; }
   </style>
 </head>
 <body>
@@ -9728,22 +9815,36 @@
     };
 
     function applySavedThemeAndDarkMode() {
-      const dark = localStorage.getItem('UTBK_CBT_DARK_MODE') === '1';
-      document.body.classList.toggle('dark-mode', dark);
-      const icon = document.getElementById('v60DarkIcon');
-      if (icon) icon.className = dark ? 'fa-solid fa-sun' : 'fa-solid fa-moon';
       const th = localStorage.getItem('UTBK_CBT_THEME_COLOR') || 'blue';
       setThemeColor(th, true);
     }
 
+    // Mencetak selalu memakai warna terang, supaya tulisan tetap terbaca di kertas
+    window.addEventListener('beforeprint', () => document.body.classList.remove('dark-mode', 'theme-aurora'));
+    window.addEventListener('afterprint', () => applySavedThemeAndDarkMode());
+
     function toggleDarkMode() {
+      if (document.body.classList.contains('theme-aurora')) {
+        // Aurora selalu gelap, jadi tombol matahari mengembalikan tema lama dalam mode terang
+        localStorage.setItem('UTBK_CBT_THEME_COLOR', localStorage.getItem('UTBK_CBT_THEME_LAMA') || 'blue');
+        localStorage.setItem('UTBK_CBT_DARK_MODE', '0');
+        applySavedThemeAndDarkMode();
+        return;
+      }
       const next = !document.body.classList.contains('dark-mode');
       localStorage.setItem('UTBK_CBT_DARK_MODE', next ? '1' : '0');
       applySavedThemeAndDarkMode();
     }
 
     function setThemeColor(name, silent) {
-      const pal = V60_THEMES[name] || V60_THEMES.blue;
+      const aurora = name === 'aurora';
+      const dark = aurora || localStorage.getItem('UTBK_CBT_DARK_MODE') === '1';
+      document.body.classList.toggle('theme-aurora', aurora);
+      document.body.classList.toggle('dark-mode', dark);
+      const icon = document.getElementById('v60DarkIcon');
+      if (icon) icon.className = dark ? 'fa-solid fa-sun' : 'fa-solid fa-moon';
+      if (!aurora) localStorage.setItem('UTBK_CBT_THEME_LAMA', name);
+      const pal = V60_THEMES[aurora ? 'purple' : name] || V60_THEMES.blue;
       const root = document.documentElement;
       root.style.setProperty('--primary', pal.primary);
       root.style.setProperty('--primary-dark', pal.dark);
@@ -10908,6 +11009,7 @@
     <span class="v60-theme-dot" data-theme="rose" style="background:#e11d48;" onclick="setThemeColor('rose')" title="Tema Merah Rose"></span>
     <span class="v60-theme-dot" data-theme="amber" style="background:#d97706;" onclick="setThemeColor('amber')" title="Tema Oranye Amber"></span>
     <span class="v60-theme-dot" data-theme="teal" style="background:#0d9488;" onclick="setThemeColor('teal')" title="Tema Teal"></span>
+    <span class="v60-theme-dot" data-theme="aurora" style="background:linear-gradient(135deg,#22d3ee,#7c3aed 45%,#f04fb0);" role="button" tabindex="0" aria-label="Tema Aurora" onclick="setThemeColor('aurora')" onkeydown="if (event.key === 'Enter') setThemeColor('aurora')" title="Tema Aurora (gelap, gradasi)"></span>
   </div>
 </body>
 </html>
