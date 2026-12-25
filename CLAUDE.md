@@ -47,6 +47,8 @@ Angka berasal dari ringkasan hasil pencarian media, belum dicocokkan dengan doku
 - `cbt_hitung_subtes` menentukan subtes yang berjalan dari jam server. Nomor subtes hanya bisa naik, dan waktu tetap berjalan walau siswa keluar.
 - `cbt_muat_ujian` hanya mengirim soal subtes yang sedang berjalan. Layar siswa memanggil `lanjutSubtes` saat waktunya habis.
 - Setelah ada peserta, naskah dan jumlah soal terkunci. Mengganti token memakai `setActiveExamToken`, jangan `saveExam`.
+- `cbt_urutan_soal` (`003-urutan-soal.sql`, belum dijalankan di Supabase asli) menyusun nomor soal saat siswa mulai: soal dengan `StimulusText` dan
+  `StimulusImageURL` yang sama selalu berdampingan, acak ataupun tidak. Soal impor Word menaruh bacaan di teks soal, jadi tidak ikut dikelompokkan.
 - `ISIAN` memakai `AnswerKeys` (daftar jawaban yang diterima, dipisah titik koma di layar, Excel, dan Word). Aturan pencocokan ada di `cbt_teks_isian` dan `cbt_angka_isian`.
 
 ## Cara kerja skor
@@ -58,6 +60,6 @@ Angka berasal dari ringkasan hasil pencarian media, belum dicocokkan dengan doku
 - KKM dan ketuntasan masih dihitung di database lama, tetapi tidak ditampilkan. Jangan dimunculkan lagi.
 
 ## Menguji
-Mesin ujian: jalankan juga `uji/uji-mesin-ujian.sql` dan, setelah `001` dan `002`, `uji/uji-pengawas.sql` serta `uji/uji-skor.sql` (semua perubahannya dibatalkan di akhir).
+Mesin ujian: jalankan juga `uji/uji-mesin-ujian.sql` dan, setelah `001` sampai `003`, `uji/uji-pengawas.sql`, `uji/uji-skor.sql`, serta `uji/uji-urutan-soal.sql` (semua perubahannya dibatalkan di akhir).
 Pasang `uji/supabase-tiruan.sql` lalu `database/pasang.sql` di database PostgreSQL lokal yang kosong. Jalankan `index.html` dengan Playwright,
 arahkan permintaan `rpc/cbt_api` ke database itu sebagai role `anon`, lalu uji alur admin sampai siswa, termasuk layar 360 px.

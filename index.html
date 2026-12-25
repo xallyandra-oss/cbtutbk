@@ -9610,6 +9610,14 @@
       };
 
       if (randomizeQ && !sections.length) qList = shuffleArr(qList);
+      // Soal satu bacaan berdampingan, sama seperti di layar siswa (cbt_urutan_soal)
+      const kelompok = new Map();
+      qList.forEach(q => {
+        const bacaan = `${(q.StimulusText || '').trim()}|${(q.StimulusImageURL || '').trim()}`;
+        const kunci = `${q.BankID}|${bacaan === '|' ? q.QuestionID : bacaan}`;
+        kelompok.set(kunci, (kelompok.get(kunci) || []).concat(q));
+      });
+      qList = [...kelompok.values()].flat();
 
       const formattedQs = qList.map((raw, idx) => {
         let opts = Array.isArray(raw.Options) ? raw.Options.slice() : [];
