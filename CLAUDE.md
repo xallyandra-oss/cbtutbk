@@ -16,6 +16,8 @@ Balas pemilik proyek dalam Bahasa Indonesia yang sederhana; pemilik menjalankan 
 - `cbt_rahasia` menyimpan kunci pengacak kata sandi. Mengubahnya membuat semua kata sandi tidak berlaku.
 - Pengawas ruang boleh melihat monitoring, tetapi ditolak oleh `cbt_require_admin`.
   `001-batasi-pengawas.sql` menambah daftar aksi yang diizinkan untuk pengawas di awal `cbt_api`. Aksi baru untuk pengawas harus didaftarkan di sana.
+- `getPublicSettings` bisa dibaca siapa saja tanpa login, termasuk isi `SCHOOL_CITY`. Jangan menaruh kode token atau rahasia di sana.
+  Kode token hanya ada di `exams.Token`. Pengaturan publik cukup menyimpan status (`tok`) dan waktu gantinya (`tokAt`).
 - Aplikasi mengacak soal dan opsi, jadi pembahasan tidak boleh menyebut huruf opsi atau nomor soal.
 
 ## Struktur UTBK-SNBT 2027

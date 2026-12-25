@@ -102,7 +102,7 @@
       max-width: 380px;
     }
     .toast {
-      background: #fff;
+      background: var(--bg-card);
       color: var(--text-main);
       padding: 14px 18px;
       border-radius: 10px;
@@ -3451,8 +3451,14 @@
       STATE.master.exams = res.exams || [];
       STATE.master.rooms = res.rooms || [];
       STATE.master.supervisors = res.supervisors || [];
+      _tokenWaktuDikenal = parseV51Config().tokAt;
 
       applySchoolBranding();
+      // Bersihkan kode token peninggalan versi lama dari pengaturan publik
+      if (STATE.session && STATE.session.IsAdmin && /"t":"[^"]+"/.test(String((STATE.settings || {}).SCHOOL_CITY || ''))) {
+        if (parseV51Config().tok) await handleForceRotateToken(true);
+        else await persistV51Config(parseV51Config(), null);
+      }
 
       // Update Kartu Statistik
       document.getElementById('statStudents').textContent = res.stats.totalStudents;
@@ -6239,7 +6245,7 @@
         SelectionMethod: document.getElementById('mdlExMethod').value,
         QuestionCount: parseInt(document.getElementById('mdlExCount').value, 10) || 20,
         SelectedQuestionIDs: selectedManualQs,
-        Token: getActiveGlobalTokenForExam(),
+        Token: getTokenForNewExam(),
         MaxAttempts: parseInt(document.getElementById('mdlExAttempts').value, 10) || 1,
         MaxCheatViolations: parseInt(document.getElementById('mdlExMaxCheat').value, 10) || 0,
         RequireCamera: document.getElementById('mdlExRequireCamera') ? document.getElementById('mdlExRequireCamera').value : 'FALSE',
@@ -7949,13 +7955,14 @@
     }
 
     function parseV51Config() {
-      const def = { sec: 1, tok: 0, t: '', tokAt: 0, rooms: [], proctors: {} };
+      const def = { sec: 1, tok: 0, tokAt: 0, rooms: [], proctors: {} };
       const raw = String((STATE.settings && STATE.settings.SCHOOL_CITY) || '');
       const idx = raw.indexOf(V51_MARKER);
       if (idx < 0) return def;
       try {
-        const parsed = JSON.parse(raw.substring(idx + V51_MARKER.length));
-        return Object.assign(def, parsed || {});
+        const cfg = Object.assign(def, JSON.parse(raw.substring(idx + V51_MARKER.length)) || {});
+        delete cfg.t; // versi lama menyimpan kode token di sini, padahal pengaturan ini bisa dibaca publik
+        return cfg;
       } catch (e) {
         return def;
       }
@@ -7986,10 +7993,31 @@
       return null;
     }
 
+    // Kode token hanya ada di data ujian, yang dikirim untuk admin dan pengawas. Pengaturan publik cukup menyimpan status dan waktu gantinya.
+    let _tokenCadangan = '';
+    let _tokenWaktuDikenal = 0;
+
     function getActiveGlobalTokenForExam() {
+      if (!parseV51Config().tok) return '';
+      const ex = (STATE.master.exams || []).find(e => e.Status === 'Aktif' && e.Token);
+      return ex ? ex.Token : _tokenCadangan;
+    }
+
+    // Dipakai saat menyimpan ujian: bila token aktif tetapi belum ada ujian aktif, kode baru dibuat
+    function getTokenForNewExam() {
+      if (parseV51Config().tok && !getActiveGlobalTokenForExam()) _tokenCadangan = generateRandomTokenCodeV51(6);
+      return getActiveGlobalTokenForExam();
+    }
+
+    // Ambil status token; data ujian hanya dimuat ulang bila token diganti dari perangkat lain
+    async function muatStatusToken() {
+      const st = await callBackend('getPublicSettings', [], null);
+      if (!st) return;
+      STATE.settings = st;
       const cfg = parseV51Config();
-      if (!cfg.tok || !cfg.t) return '';
-      try { return atob(cfg.t); } catch (e) { return ''; }
+      if (!cfg.tok || cfg.tokAt === _tokenWaktuDikenal) return;
+      const res = await callBackend('getTeacherDashboardBundle', [STATE.token], null);
+      if (res && res.success) { STATE.master.exams = res.exams || []; _tokenWaktuDikenal = cfg.tokAt; }
     }
 
     function generateRandomTokenCodeV51(len) {
@@ -8003,8 +8031,10 @@
 
     async function syncTokenToAllActiveExams(newTokenStr) {
       const res = await callBackend('setActiveExamToken', [STATE.token, newTokenStr], null).catch(() => null);
-      if (!res || !res.success) { showToast((res && res.message) || 'Token ujian gagal diperbarui.', 'error'); return; }
+      if (!res || !res.success) { showToast((res && res.message) || 'Token ujian gagal diperbarui.', 'error'); return false; }
       (STATE.master.exams || []).forEach(ex => { if (ex.Status === 'Aktif') ex.Token = newTokenStr; });
+      _tokenCadangan = newTokenStr;
+      return true;
     }
 
     let _tokenCountdownTimer = null;
@@ -8045,14 +8075,16 @@
             if (!getCurrentProctorInfo() && STATE.session && STATE.session.IsAdmin !== false) {
               handleForceRotateToken(true);
             } else {
-              callBackend('getPublicSettings', [], null).then(st => {
-                if (st) { STATE.settings = st; applyTokenStatusUI(); }
-              }).catch(() => {});
+              // Beri jeda agar tidak meminta terus-menerus bila layar admin sedang tertutup
+              _tokenCountdownTimer = setTimeout(() => {
+                _tokenCountdownTimer = null;
+                muatStatusToken().then(applyTokenStatusUI).catch(() => {});
+              }, 5000);
             }
           }
         };
-        tick();
         _tokenCountdownTimer = setInterval(tick, 1000);
+        tick();
       } else {
         if (cdEl) cdEl.textContent = 'Token tidak aktif (siswa langsung masuk ujian tanpa token)';
       }
@@ -8063,10 +8095,9 @@
       const nextOn = !Boolean(cfg.tok);
       const newTok = nextOn ? generateRandomTokenCodeV51(6) : '';
       cfg.tok = nextOn ? 1 : 0;
-      cfg.t = newTok ? btoa(newTok) : '';
-      cfg.tokAt = nextOn ? Date.now() : 0;
+      cfg.tokAt = _tokenWaktuDikenal = nextOn ? Date.now() : 0;
+      if (!await syncTokenToAllActiveExams(newTok)) return;
       await persistV51Config(cfg, 'Memperbarui status token...');
-      await syncTokenToAllActiveExams(newTok);
       applyTokenStatusUI();
       showToast(nextOn ? ('Token Ujian AKTIF: ' + newTok + ' (otomatis berganti setiap 5 menit).') : 'Token Ujian DINONAKTIFKAN.', 'success');
     }
@@ -8075,10 +8106,9 @@
       const cfg = parseV51Config();
       const newTok = generateRandomTokenCodeV51(6);
       cfg.tok = 1;
-      cfg.t = btoa(newTok);
-      cfg.tokAt = Date.now();
+      cfg.tokAt = _tokenWaktuDikenal = Date.now();
+      if (!await syncTokenToAllActiveExams(newTok)) return;
       await persistV51Config(cfg, silent ? null : 'Mengganti token ujian...');
-      await syncTokenToAllActiveExams(newTok);
       applyTokenStatusUI();
       if (!silent) showToast('Token baru berhasil dibuat: ' + newTok, 'success');
     }
@@ -8110,10 +8140,7 @@
 
     async function loadMonitoringData() {
       const examId = document.getElementById('monitoringExamSelect').value;
-      try {
-        const pubSt = await callBackend('getPublicSettings', [], null);
-        if (pubSt) STATE.settings = pubSt;
-      } catch (e) {}
+      try { await muatStatusToken(); } catch (e) {}
       applyTokenStatusUI();
       updateSecurityStatusUI();
       const res = await callBackend('getExamMonitoringData', [STATE.token, examId], 'Memuat data monitoring & kecurangan...');
