@@ -31,7 +31,9 @@ Total 160 soal, 195 menit. Durasi harus bisa diubah admin.
 | LBE | Literasi dalam Bahasa Inggris | 20 | 20 (angka 2026) |
 | PM | Penalaran Matematika | 20 | 42,5 (angka 2026) |
 
-Angka berasal dari ringkasan hasil pencarian media, belum dicocokkan dengan dokumen resmi SNPMB.
+Jumlah soal per subtes, total 195 menit, dan nama LIP sudah dicocokkan dengan dokumen resmi "Informasi SNPMB 2027" (files.snpmb.id, slide 23) pada Desember 2026.
+Penalaran Umum terdiri atas induktif, deduktif, dan kuantitatif, masing-masing 10 soal. Siaran pers resmi menyebut subtes lain tidak berubah.
+Menit per subtes TIDAK tercantum di dokumen itu. Angkanya masih dari media dan perlu dicek lagi menjelang UTBK (20 sampai 29 April 2027).
 
 ## Tahap
 1. **Fondasi: selesai.** Pemasangan database dan identitas. Sudah dipasang di Supabase asli (versi tahap 2). `pasang.sql` jangan diubah lagi; perubahan database berikutnya memakai file bernomor.
