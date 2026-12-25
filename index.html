@@ -194,6 +194,25 @@
     .exam-sec-list { margin: 0 0 16px; padding: 0; list-style: none; font-size: 14px; }
     .exam-sec-list li { display: flex; justify-content: space-between; gap: 14px; padding: 7px 0; border-bottom: 1px solid var(--border); }
     .exam-sec-list span:last-child { flex-shrink: 0; color: var(--text-muted); }
+    .score-hero { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-bottom: 4px; }
+    .score-hero b { font-size: 48px; line-height: 1.1; font-weight: 700; }
+    .score-note { font-size: 12.5px; color: var(--text-muted); }
+    .score-bars { display: grid; gap: 14px; margin: 18px 0; }
+    .score-bar-head { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+    .score-bar-head b { font-variant-numeric: tabular-nums; }
+    .score-bar-track { height: 10px; margin-top: 5px; border-radius: 0 4px 4px 0; background: var(--chart-track); }
+    .score-bar-fill { height: 100%; border-radius: 0 4px 4px 0; background: var(--chart-line); }
+    #tabResults .data-table th, #tabResults .data-table td { padding: 10px 7px; }
+    table.data-table th.score-cell, table.data-table td.score-cell { white-space: nowrap !important; word-break: normal !important; overflow-wrap: normal !important; }
+    .score-chart { position: relative; margin-top: 12px; }
+    .score-chart svg { display: block; width: 100%; overflow: visible; }
+    .score-chart svg:focus-visible { outline: 2px solid var(--chart-line); outline-offset: 4px; }
+    .score-chart text { fill: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .score-chart text.end { fill: var(--text-main); font-size: 14px; font-weight: 700; }
+    .score-tip { position: absolute; top: 0; max-width: 200px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card); box-shadow: var(--shadow-md); font-size: 12.5px; pointer-events: none; }
+    .score-tip b { display: block; font-size: 16px; }
+    :root { --chart-line: #2a78d6; --chart-track: #dbe8f8; --chart-grid: #e2e8f0; }
+    body.dark-mode { --chart-line: #3987e5; --chart-track: #263d5c; --chart-grid: #334155; }
     .review-section { margin: 22px 0 6px; font-size: 16px; color: #326698; }
     @media (max-width: 700px) {
       .exam-sec-row { grid-template-columns: 1fr 1fr; }
@@ -1938,7 +1957,7 @@
                     <th>Jadwal Pelaksanaan</th>
                     <th>Durasi & Soal</th>
                     <th>Token</th>
-                    <th>KKM & Publikasi</th>
+                    <th>Publikasi</th>
                     <th>Status</th>
                     <th style="width:190px;">Aksi</th>
                   </tr>
@@ -1954,7 +1973,7 @@
           <div class="page-header no-print">
             <div class="page-title">
               <h1>Laporan Hasil Ujian Siswa</h1>
-              <p>Rekapitulasi nilai peserta, statistik ketuntasan kelas, rincian jawaban per siswa, serta ekspor Excel dan Cetak PDF.</p>
+              <p>Perkiraan skor per subtes, peringkat peserta, rincian jawaban per siswa, serta ekspor Excel dan Cetak PDF.</p>
             </div>
             <div style="display:flex; flex-wrap:wrap; gap:10px;">
               <button class="btn btn-primary" onclick="openAllEssayAnswersModal()">
@@ -2010,15 +2029,15 @@
               </div>
               <div class="stat-card">
                 <div class="stat-icon" style="background:var(--primary-light); color:var(--primary);"><i class="fa-solid fa-chart-line"></i></div>
-                <div class="stat-info"><h3 id="repAvgGrade">0</h3><p>Rata-Rata Kelas</p></div>
+                <div class="stat-info"><h3 id="repAvgGrade">0</h3><p>Rata-Rata Perkiraan Skor</p></div>
               </div>
               <div class="stat-card">
                 <div class="stat-icon" style="background:var(--success-light); color:var(--success);"><i class="fa-solid fa-arrow-trend-up"></i></div>
-                <div class="stat-info"><h3 id="repMaxMinGrade">0 / 0</h3><p>Nilai Tertinggi / Terendah</p></div>
+                <div class="stat-info"><h3 id="repMaxMinGrade">0 / 0</h3><p>Skor Tertinggi / Terendah</p></div>
               </div>
-              <div class="stat-card">
-                <div class="stat-icon" style="background:var(--warning-light); color:var(--warning);"><i class="fa-solid fa-circle-check"></i></div>
-                <div class="stat-info"><h3 id="repPassRate">0%</h3><p id="repPassDetailText">Tuntas: 0 | Belum: 0</p></div>
+              <div class="stat-card" id="repWeakCard">
+                <div class="stat-icon" style="background:var(--warning-light); color:var(--warning);"><i class="fa-solid fa-arrow-down"></i></div>
+                <div class="stat-info"><h3 id="repWeakSection">-</h3><p id="repWeakDetail">Subtes Terlemah</p></div>
               </div>
             </div>
 
@@ -2028,24 +2047,11 @@
               </div>
               <div class="table-responsive">
                 <table class="data-table">
-                  <thead>
-                    <tr>
-                      <th>Peringkat</th>
-                      <th>NIS</th>
-                      <th>Nama Siswa</th>
-                      <th>Kelas</th>
-                      <th>Benar</th>
-                      <th>Salah</th>
-                      <th>Kosong</th>
-                      <th>Skor Perolehan</th>
-                      <th>Nilai Akhir</th>
-                      <th>Status Ketuntasan</th>
-                      <th class="no-print">Rincian Jawaban</th>
-                    </tr>
-                  </thead>
+                  <thead id="resultsReportTableHead"></thead>
                   <tbody id="resultsReportTableBody"></tbody>
                 </table>
               </div>
+              <p id="repScoreNote" class="score-note" style="margin-top:10px;"></p>
               <div id="repSignatureBlock" class="print-only-signature">
                 <div id="repSignPrincipalBox" style="text-align:center; width:230px;">
                   <div>Mengetahui,</div>
@@ -2105,8 +2111,8 @@
             </div>
           </div>
 
-          <!-- Daftar Remedial -->
-          <div id="remedialContainer" class="card hidden"></div>
+          <!-- Soal yang paling banyak salah -->
+          <div id="hardestItemsContainer" class="card hidden"></div>
 
           <!-- Rekap Per Mata Pelajaran -->
           <div id="subjectAnalysisContainer" class="card hidden">
@@ -2122,7 +2128,6 @@
                     <th>Tanggal</th>
                     <th>Jumlah Peserta</th>
                     <th>Rata-Rata Nilai</th>
-                    <th>Persentase Ketuntasan</th>
                     <th>Aksi</th>
                   </tr>
                 </thead>
@@ -2553,18 +2558,19 @@
         <div id="studentAccessNotice" class="access-notice hidden"></div>
         <div id="studentAvailableExamsContainer"></div>
 
+        <section id="studentProgressBox" class="hidden"></section>
+
         <h3 class="section">Riwayat Ujian</h3>
         <div class="table-responsive">
           <table class="data-table">
             <thead>
               <tr>
                 <th>Nama Ujian</th>
-                <th>Mata Pelajaran</th>
                 <th>Waktu Pengumpulan</th>
                 <th>Benar / Salah</th>
-                <th>Nilai Akhir</th>
-                <th>Status</th>
-                <th>Reviu</th>
+                <th>Perkiraan Skor</th>
+                <th>Peringkat</th>
+                <th>Rincian</th>
               </tr>
             </thead>
             <tbody id="studentHistoryTableBody"></tbody>
@@ -5788,7 +5794,6 @@
             </td>
             <td><code style="font-weight:800; color:var(--primary-dark);">${escapeHtml(ex.Token || '-')}</code></td>
             <td style="font-size:12px;">
-              <div>KKM: <strong>${ex.KKM || 75}</strong> | Skala nilai: <strong>0 - 100</strong></div>
               <div>Nilai: ${String(ex.ShowScore).toUpperCase() === 'TRUE' ? 'Tampil' : 'Sembunyi'}</div>
               <div>Anti-Curang: <strong>${(parseInt(ex.MaxCheatViolations, 10) || 0) > 0 ? 'Stop ' + ex.MaxCheatViolations + 'x' : 'Peringatan'}</strong></div>
               ${(parseInt(ex.MinSubmitMinutes, 10) || 0) > 0 ? '<div>Min. Selesai: <strong>' + ex.MinSubmitMinutes + ' Menit</strong></div>' : ''}
@@ -5999,7 +6004,6 @@
         Token: Math.random().toString(36).substring(2, 8).toUpperCase(),
         ShowScore: 'TRUE',
         ShowDiscussion: 'FALSE',
-        KKM: 75,
         Status: 'Aktif'
       };
 
@@ -6127,10 +6131,6 @@
             <label>Batas Maksimal Percobaan Siswa</label>
             <input type="number" id="mdlExAttempts" class="form-control" value="${ex.MaxAttempts || 1}" min="1">
           </div>
-          <div class="form-group">
-            <label>Standar KKM Ketuntasan</label>
-            <input type="number" id="mdlExKKM" class="form-control" value="${ex.KKM || 75}" min="0" max="100">
-          </div>
           
           <div class="form-group">
             <label>Batas Maks. Kecurangan (0 = Hanya Peringatan)</label>
@@ -6244,7 +6244,6 @@
         RequireCamera: document.getElementById('mdlExRequireCamera') ? document.getElementById('mdlExRequireCamera').value : 'FALSE',
         MinSubmitMinutes: parseInt(document.getElementById('mdlExMinSubmit').value, 10) || 0,
         MaxNonEssayScore: 100,
-        KKM: parseFloat(document.getElementById('mdlExKKM').value) || 75,
         RandomizeQuestions: document.getElementById('mdlExRandQ').checked,
         RandomizeOptions: document.getElementById('mdlExRandOpt').checked,
         ShowScore: document.getElementById('mdlExShowScore').checked,
@@ -6302,11 +6301,19 @@
       document.getElementById('reportExamSelect').value = examId;
       document.getElementById('analysisExamSelect').value = examId;
 
-      const res = await callBackend('calculateExamItemAnalysis', [STATE.token, examId], 'Menghitung hasil ujian & analisis kualitas butir soal...');
+      const [res, scoreRes] = await Promise.all([
+        callBackend('calculateExamItemAnalysis', [STATE.token, examId], 'Menghitung hasil ujian & analisis kualitas butir soal...'),
+        callBackend('getExamScores', [STATE.token, examId], null).catch(() => null)
+      ]);
       if (!res.success) {
         showToast(res.message, 'warning');
         return;
       }
+      if (!scoreRes || !scoreRes.success) showToast('Perkiraan skor belum bisa dimuat.', 'warning');
+      const scoreMap = new Map(((scoreRes && scoreRes.scores) || []).map(x => [x.ParticipantID, x]));
+      const rankOrder = r => (r.sc ? (r.sc.Rank || 1e6) : 1e7);
+      res.participantResults = (res.participantResults || []).map(r => ({ ...r, sc: scoreMap.get(r.ParticipantID) || null }))
+        .sort((a, b) => rankOrder(a) - rankOrder(b));
 
       STATE.currentReportData = res;
       STATE.currentAnalysisData = res;
@@ -6341,14 +6348,14 @@
       const filtered = getFilteredReportParticipants();
       const clsFilterVal = document.getElementById('reportClassFilterSelect') ? document.getElementById('reportClassFilterSelect').value : '';
 
-      const grades = filtered.map(r => parseFloat(r.FinalGrade) || 0);
-      const totP = filtered.length;
-      const avgG = totP > 0 ? Math.round((grades.reduce((a, b) => a + b, 0) / totP) * 100) / 100 : 0;
-      const maxG = totP > 0 ? Math.max.apply(null, grades) : 0;
-      const minG = totP > 0 ? Math.min.apply(null, grades) : 0;
-      const passC = filtered.filter(r => r.IsPassed === 'TUNTAS').length;
-      const failC = totP - passC;
-      const passPct = totP > 0 ? Math.round((passC / totP) * 1000) / 10 : 0;
+      // Rata-rata memakai percobaan pertama saja, sama seperti peringkat
+      const first = filtered.filter(r => r.sc && r.sc.Attempt === 1);
+      const scores = first.map(r => r.sc.Score);
+      const mean = arr => (arr.length ? Math.round(arr.reduce((a, b) => a + b, 0) / arr.length) : 0);
+      const scored = (data.participantResults || []).find(r => r.sc);
+      const sections = scored && scored.sc.Sections.length > 1 ? scored.sc.Sections.map((s, i) => ({
+        SubjectID: s.SubjectID, Name: s.Name, Code: getSubjectCode(s.SubjectID) || s.Name, Score: mean(first.map(r => r.sc.Sections[i].Score))
+      })) : [];
 
       const kopBox = document.getElementById('printResultsKopBox');
       if (kopBox) kopBox.innerHTML = renderDocumentLetterheadHtml();
@@ -6360,7 +6367,7 @@
       if (anlTch) anlTch.textContent = ex.TeacherName || (STATE.session ? STATE.session.FullName : '-');
       toggleReportSignatures();
       document.getElementById('printExamTitleResults').textContent =
-        `LAPORAN HASIL UJIAN: ${ex.ExamTitle}${clsFilterVal ? ' | KELAS: ' + clsFilterVal : ''} | MATA PELAJARAN: ${ex.SubjectName} | KKM: ${ex.KKM} | MAKS. NON-ESSAY: ${(ex.MaxNonEssayScore !== undefined && ex.MaxNonEssayScore !== null && ex.MaxNonEssayScore !== '') ? ex.MaxNonEssayScore : 100}`;
+        `LAPORAN HASIL UJIAN: ${ex.ExamTitle}${clsFilterVal ? ' | KELAS: ' + clsFilterVal : ''} | ${ex.SubjectName}`;
       const pPrinc = document.getElementById('printRepPrincipalName');
       const pNip = document.getElementById('printRepPrincipalNip');
       const pTch = document.getElementById('printRepTeacherName');
@@ -6368,72 +6375,58 @@
       if (pNip) pNip.textContent = 'NIP. ' + (STATE.settings.PRINCIPAL_NIP || '-');
       if (pTch) pTch.textContent = ex.TeacherName || (STATE.session ? STATE.session.FullName : '-');
 
-      document.getElementById('repTotalParticipants').textContent = totP;
-      document.getElementById('repAvgGrade').textContent = avgG;
-      document.getElementById('repMaxMinGrade').textContent = `${maxG} / ${minG}`;
-      document.getElementById('repPassRate').textContent = `${passPct}%`;
-      document.getElementById('repPassDetailText').textContent = `Tuntas: ${passC} | Belum: ${failC}`;
+      document.getElementById('repTotalParticipants').textContent = new Set(filtered.map(r => r.StudentID || r.NIS)).size;
+      document.getElementById('repAvgGrade').textContent = mean(scores);
+      document.getElementById('repMaxMinGrade').textContent = scores.length ? `${Math.max(...scores)} / ${Math.min(...scores)}` : '- / -';
+      const weakAvg = getWeakestSections(sections);
+      document.getElementById('repWeakCard').classList.toggle('hidden', !sections.length);
+      document.getElementById('repWeakSection').textContent = weakAvg.map(s => s.Code).join(', ') || '-';
+      document.getElementById('repWeakDetail').textContent = weakAvg.length ? `Subtes Terlemah (rata-rata ${weakAvg[0].Score})` : 'Subtes Terlemah';
 
-      const tbody = document.getElementById('resultsReportTableBody');
-      tbody.innerHTML = filtered.map((r, idx) => `
+      document.getElementById('resultsReportTableHead').innerHTML = `
         <tr>
-          <td><strong>#${idx + 1}</strong></td>
-          <td>${escapeHtml(r.NIS)}</td>
+          <th>Peringkat</th><th class="score-cell">NIS</th><th>Nama Siswa</th><th class="score-cell">Kelas</th>
+          ${sections.map(s => `<th class="score-cell" title="${escapeHtml(s.Name)}">${escapeHtml(s.Code)}</th>`).join('')}
+          <th>Perkiraan Skor</th><th>Benar / Salah / Kosong</th><th class="no-print">Rincian</th>
+        </tr>`;
+      const weakMark = '<span title="Subtes terlemah">&darr;</span>';
+      document.getElementById('resultsReportTableBody').innerHTML = filtered.map(r => {
+        const weak = r.sc ? getWeakestSections(r.sc.Sections) : [];
+        return `
+        <tr>
+          <td><strong>${!r.sc ? '-' : r.sc.Rank ? '#' + r.sc.Rank : 'Percobaan ke-' + r.sc.Attempt}</strong></td>
+          <td class="score-cell">${escapeHtml(r.NIS)}</td>
           <td><strong>${escapeHtml(r.StudentName)}</strong></td>
           <td>${escapeHtml(r.ClassName)}</td>
-          <td style="color:var(--success); font-weight:700;">${r.CorrectCount}</td>
-          <td style="color:var(--danger); font-weight:700;">${r.WrongCount}</td>
-          <td>${r.UnansweredCount}</td>
-          <td>${r.TotalScoreObtained} / ${r.TotalMaxScore}</td>
-          <td class="final-grade-print"><strong>${Number(r.FinalGrade).toFixed(2)}</strong>${r.IsProvisional === 'TRUE' ? '<br><span class="badge badge-yellow">Sementara (essay belum dinilai)</span>' : ''}</td>
-          <td>
-            <span class="badge ${r.IsPassed === 'TUNTAS' ? 'badge-green' : 'badge-red'}">${escapeHtml(r.IsPassed)}</span>
-          </td>
+          ${sections.map((_, i) => `<td class="score-cell">${r.sc ? r.sc.Sections[i].Score + (weak.includes(r.sc.Sections[i]) ? ' ' + weakMark : '') : '-'}</td>`).join('')}
+          <td class="final-grade-print"><strong>${r.sc ? r.sc.Score : '-'}</strong>${r.IsProvisional === 'TRUE' ? '<br><span class="badge badge-yellow">Sementara (essay belum dinilai)</span>' : ''}</td>
+          <td>${r.CorrectCount} / ${r.WrongCount} / ${r.UnansweredCount}</td>
           <td class="no-print">
             <button class="btn btn-outline btn-sm" onclick="openParticipantDetailModal('${r.ParticipantID}')">
-              <i class="fa-solid fa-eye"></i> Detail Jawaban
+              Lihat
             </button>
           </td>
-        </tr>
-      `).join('');
+        </tr>`;
+      }).join('') + (sections.length && first.length ? `
+        <tr><td></td><td></td><td><strong>Rata-rata</strong></td><td></td>${sections.map(s => `<td class="score-cell"><strong>${s.Score}</strong></td>`).join('')}<td><strong>${mean(scores)}</strong></td><td></td><td class="no-print"></td></tr>` : '');
+      document.getElementById('repScoreNote').textContent = `${SCORE_NOTE} Peringkat dan rata-rata memakai percobaan pertama tiap siswa.${sections.length ? ' Panah ke bawah menandai subtes terlemah siswa.' : ''}`;
     }
 
-    function renderRemedialList(data) {
-      const box = document.getElementById('remedialContainer');
-      if (!box) return;
-      const ex = data.exam || {};
-      const rows = (data.participantResults || []).filter(r => r.IsPassed !== 'TUNTAS')
-        .sort((a, b) => (parseFloat(a.FinalGrade) || 0) - (parseFloat(b.FinalGrade) || 0));
+    function getSubjectCode(subjectId) {
+      const s = ((STATE.master && STATE.master.subjects) || []).find(x => x.SubjectID === subjectId);
+      return s ? s.SubjectCode : '';
+    }
+
+    // Butir yang paling banyak salah, untuk menentukan materi yang perlu dibahas ulang
+    function renderHardestItems(data) {
+      const box = document.getElementById('hardestItemsContainer');
       const weak = (data.items || []).filter(i => i.TotalParticipants > 0 && i.QuestionType !== 'ESSAY')
         .map(i => ({ no: i.QuestionNumber, text: String(i.QuestionText || ''), pct: Math.round((i.FullCorrectCount / i.TotalParticipants) * 100) }))
         .filter(i => i.pct < 60).sort((a, b) => a.pct - b.pct).slice(0, 8);
-      const kkm = ex.KKM !== undefined ? ex.KKM : '-';
-      box.classList.remove('hidden');
+      box.classList.toggle('hidden', !weak.length);
       box.innerHTML = `
-        <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-          <div class="card-title"><i class="fa-solid fa-life-ring" style="color:var(--danger);"></i> Daftar Siswa Perlu Remedial (Nilai di bawah KKM ${escapeHtml(String(kkm))}) &mdash; ${rows.length} siswa</div>
-          <button class="btn btn-outline btn-sm no-print" onclick="exportRemedialToExcel()" ${rows.length ? '' : 'disabled'}><i class="fa-solid fa-file-excel"></i> Unduh Excel</button>
-        </div>
-        ${rows.length === 0 ? '<p style="padding:8px 4px; color:var(--text-muted);">Semua siswa yang mengikuti ujian ini sudah tuntas. Tidak ada remedial.</p>' : `
-        <div class="table-responsive"><table class="data-table">
-          <thead><tr><th>No</th><th>NIS</th><th>Nama</th><th>Kelas</th><th>Nilai</th><th>Benar</th><th>Salah</th><th>Kosong</th></tr></thead>
-          <tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(r.NIS || '')}</td><td><strong>${escapeHtml(r.StudentName || '')}</strong></td><td>${escapeHtml(r.ClassName || '')}</td><td><span class="badge badge-red">${escapeHtml(String(r.FinalGrade))}</span></td><td>${r.CorrectCount ?? '-'}</td><td>${r.WrongCount ?? '-'}</td><td>${r.UnansweredCount ?? '-'}</td></tr>`).join('')}</tbody>
-        </table></div>`}
-        ${weak.length ? `<div style="margin-top:14px;"><strong style="font-size:13px;">Butir soal yang paling banyak salah (ketepatan penuh &lt; 60%) &mdash; prioritas materi remedial:</strong>
-          <ul style="margin:6px 0 0 18px; font-size:12.5px; line-height:1.7;">${weak.map(w => `<li>Soal #${w.no} (${w.pct}% benar penuh): ${escapeHtml(w.text.substring(0, 90))}</li>`).join('')}</ul></div>` : ''}
-      `;
-      window._remedialRows = rows;
-    }
-
-    function exportRemedialToExcel() {
-      const rows = window._remedialRows || [];
-      if (!rows.length) return;
-      const ex = (STATE.currentAnalysisData && STATE.currentAnalysisData.exam) || {};
-      const aoa = [['No', 'NIS', 'Nama', 'Kelas', 'Nilai', 'KKM', 'Benar', 'Salah', 'Kosong']]
-        .concat(rows.map((r, i) => [i + 1, r.NIS || '', r.StudentName || '', r.ClassName || '', parseFloat(r.FinalGrade) || 0, ex.KKM || '', r.CorrectCount ?? '', r.WrongCount ?? '', r.UnansweredCount ?? '']));
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'Remedial');
-      XLSX.writeFile(wb, 'Daftar_Remedial_' + String(ex.ExamTitle || 'Ujian').replace(/[^A-Za-z0-9_-]+/g, '_') + '.xlsx');
+        <div class="card-header"><div class="card-title"><i class="fa-solid fa-life-ring" style="color:var(--danger);"></i> Soal yang Paling Banyak Salah</div></div>
+        <ul style="margin:6px 0 0 18px; font-size:12.5px; line-height:1.7;">${weak.map(w => `<li>Soal #${w.no} (${w.pct}% benar penuh): ${escapeHtml(w.text.substring(0, 90))}</li>`).join('')}</ul>`;
     }
 
     async function handleRecalcScores(selectId) {
@@ -6450,7 +6443,7 @@
     }
 
     function renderItemAnalysisView(data) {
-      renderRemedialList(data);
+      renderHardestItems(data);
       document.getElementById('subjectAnalysisContainer').classList.add('hidden');
       document.getElementById('itemAnalysisContentContainer').classList.remove('hidden');
 
@@ -6556,7 +6549,7 @@
 
       const tbody = document.getElementById('subjectAnalysisTableBody');
       if (res.examsSummary.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:20px;">Belum ada data ujian pada mata pelajaran ini.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:20px;">Belum ada data ujian pada mata pelajaran ini.</td></tr>';
         return;
       }
 
@@ -6567,7 +6560,6 @@
           <td>${escapeHtml(s.ExamDate)}</td>
           <td>${s.ParticipantCount} Siswa</td>
           <td><strong>${s.AverageGrade}</strong></td>
-          <td><span class="badge badge-green">${s.PassPercentage}%</span></td>
           <td>
             <button class="btn btn-primary btn-sm" onclick="shortcutToExamAnalysis('${s.ExamID}')">
               <i class="fa-solid fa-magnifying-glass-chart"></i> Buka Detail Butir
@@ -6601,21 +6593,21 @@
         return Math.round(((d2.getTime() - d1.getTime()) / 60000) * 10) / 10;
       };
 
-      const rows = getFilteredReportParticipants().map((r, i) => {
+      const rows = getFilteredReportParticipants().map(r => {
         const stTime = r.StartTime || startMap[r.ParticipantID] || '';
         const subTime = r.SubmitTime || '';
         return {
-          Peringkat: i + 1,
+          Peringkat: r.sc && r.sc.Rank ? r.sc.Rank : '',
+          Percobaan_Ke: r.sc ? r.sc.Attempt : '',
           NIS: r.NIS,
           Nama_Siswa: r.StudentName,
           Kelas: r.ClassName,
+          ...Object.fromEntries((r.sc && r.sc.Sections.length > 1 ? r.sc.Sections : []).map(x => [x.Name, x.Score])),
+          Perkiraan_Skor: r.sc ? r.sc.Score : '',
+          Subtes_Terlemah: r.sc ? getWeakestSections(r.sc.Sections).map(x => x.Name).join(', ') : '',
           Jumlah_Benar: r.CorrectCount,
           Jumlah_Salah: r.WrongCount,
           Tidak_Dijawab: r.UnansweredCount,
-          Skor_Perolehan: r.TotalScoreObtained,
-          Skor_Maksimal: r.TotalMaxScore,
-          Nilai_Akhir: r.FinalGrade,
-          Status_Ketuntasan: r.IsPassed,
           Waktu_Mulai: stTime || '-',
           Waktu_Selesai: subTime || '-',
           Durasi_Pengerjaan_Menit: calcDurMin(stTime, subTime)
@@ -6660,6 +6652,7 @@
       }
 
       const s = res.summary;
+      const row = ((STATE.currentReportData && STATE.currentReportData.participantResults) || []).find(r => r.ParticipantID === participantId);
       const rowsHtml = (res.details || []).map(d => {
         const stuAnsStr = typeof d.StudentAnswer === 'object' ? JSON.stringify(d.StudentAnswer) : String(d.StudentAnswer || '-');
         const keyStr = d.QuestionType === 'ISIAN' ? [].concat(d.AnswerKey).join(' atau ') : typeof d.AnswerKey === 'object' ? JSON.stringify(d.AnswerKey) : String(d.AnswerKey || '-');
@@ -6680,7 +6673,7 @@
       const body = `
         <div style="margin-bottom:14px; padding:12px; background:#f8fafc; border-radius:8px; display:flex; justify-content:space-between; flex-wrap:wrap;">
           <div><strong>Nama Peserta:</strong> ${escapeHtml(s.StudentName)} (${escapeHtml(s.NIS)}) - ${escapeHtml(s.ClassName)}</div>
-          <div><strong>Nilai Akhir:</strong> <span class="badge badge-blue" style="font-size:14px;">${s.FinalGrade} (${escapeHtml(s.IsPassed)})</span></div>
+          <div>${row && row.sc ? `<strong>Perkiraan Skor:</strong> <span class="badge badge-blue" style="font-size:14px;">${row.sc.Score}</span>` : ''}</div>
         </div>
         <div class="table-responsive">
           <table class="data-table">
@@ -6706,8 +6699,13 @@
 
     /* ================= DASHBOARD SISWA & RUANG PENGERJAAN UJIAN ================= */
     async function loadStudentDashboard() {
-      const res = await callBackend('getStudentDashboardBundle', [STATE.token], 'Memuat jadwal ujian Anda...');
+      const [res, prog] = await Promise.all([
+        callBackend('getStudentDashboardBundle', [STATE.token], 'Memuat jadwal ujian Anda...'),
+        callBackend('getStudentProgress', [STATE.token], null).catch(() => null)
+      ]);
       if (!res || !res.success) return;
+      STATE.studentScores = (prog && prog.success && prog.scores) || [];
+      renderStudentProgress();
 
       STATE.settings = res.settings || STATE.settings;
       applySchoolBranding();
@@ -6768,25 +6766,140 @@
       const hBody = document.getElementById('studentHistoryTableBody');
       const history = res.history || [];
       if (history.length === 0) {
-        hBody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:20px;">Belum ada riwayat ujian yang diselesaikan.</td></tr>';
+        hBody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:20px;">Belum ada riwayat ujian yang diselesaikan.</td></tr>';
       } else {
-        hBody.innerHTML = history.map(h => `
+        hBody.innerHTML = history.map(h => {
+          const sc = STATE.studentScores.find(x => x.ParticipantID === h.ParticipantID);
+          const buttons = [
+            sc ? `<button class="btn btn-outline btn-sm" onclick="openStudentScore('${h.ParticipantID}')"><i class="fa-solid fa-chart-simple"></i> Skor</button>` : '',
+            h.ShowScore && h.ShowDiscussion ? `<button class="btn btn-outline btn-sm" onclick="openStudentReview('${h.ParticipantID}')"><i class="fa-solid fa-book-open"></i> Pembahasan</button>` : ''
+          ].join(' ').trim();
+          return `
           <tr>
             <td><strong>${escapeHtml(h.ExamTitle)}</strong></td>
-            <td>${escapeHtml(h.SubjectName)}</td>
             <td>${escapeHtml(h.SubmitTime)}</td>
             <td>${h.ShowScore ? `${h.CorrectCount} Benar / ${h.WrongCount} Salah` : 'Disembunyikan'}</td>
-            <td><span class="badge badge-blue" style="font-size:13px;">${escapeHtml(String(h.FinalGrade))}</span></td>
-            <td><span class="badge ${h.IsPassed === 'TUNTAS' ? 'badge-green' : 'badge-gray'}">${escapeHtml(String(h.IsPassed))}</span></td>
-            <td>
-              ${(h.ShowScore && h.ShowDiscussion)
-                ? `<button class="btn btn-outline btn-sm" onclick="openStudentReview('${h.ParticipantID}')"><i class="fa-solid fa-book-open"></i> Lihat Reviu</button>`
-                : '<span style="font-size:12px; color:var(--text-muted);">Tidak Tersedia</span>'}
-            </td>
-          </tr>
-        `).join('');
+            <td>${sc ? `<strong>${sc.Score}</strong>${sc.IsProvisional ? ' (sementara)' : ''}` : '-'}</td>
+            <td>${sc ? formatRank(sc) : '-'}</td>
+            <td>${buttons || '<span style="font-size:12px; color:var(--text-muted);">Tidak Tersedia</span>'}</td>
+          </tr>`;
+        }).join('');
       }
     }
+
+    /* ================= PERKIRAAN SKOR ================= */
+    const SCORE_NOTE = 'Perkiraan skor 0 sampai 1000. Soal yang lebih sukar bernilai lebih besar dan jawaban salah tidak mengurangi skor. Ini bukan skor resmi SNPMB.';
+
+    // Subtes dengan skor terendah. Kosong bila hanya ada satu subtes atau semua skornya sama.
+    function getWeakestSections(sections) {
+      const vals = (sections || []).map(s => s.Score);
+      const min = Math.min(...vals);
+      return Math.max(...vals) > min ? sections.filter(s => s.Score === min) : [];
+    }
+
+    function formatRank(sc) {
+      return sc.Rank ? `${sc.Rank} dari ${sc.RankTotal}` : 'Percobaan ulang';
+    }
+
+    function renderScoreSummary(sc) {
+      const weak = getWeakestSections(sc.Sections);
+      return `
+        <div class="score-hero"><b>${sc.Score}</b><span>${sc.Rank
+          ? `Peringkat <strong>${sc.Rank}</strong> dari ${sc.RankTotal} peserta saat ini`
+          : 'Percobaan ulang tidak masuk peringkat'}</span></div>
+        ${sc.IsProvisional ? '<p class="score-note">Skor sementara, masih ada jawaban essay yang belum dinilai.</p>' : ''}
+        <div class="score-bars">${sc.Sections.map(s => `
+          <div>
+            <div class="score-bar-head"><span>${escapeHtml(s.Name)} <span class="score-note">${s.Correct}/${s.Count} benar</span>${weak.includes(s) ? ' <span class="badge badge-yellow">&darr; Terlemah</span>' : ''}</span><b>${s.Score}</b></div>
+            <div class="score-bar-track"><div class="score-bar-fill" style="width:${s.Score / 10}%"></div></div>
+          </div>`).join('')}</div>
+        <p class="score-note">${SCORE_NOTE}</p>`;
+    }
+
+    function openStudentScore(participantId) {
+      const sc = STATE.studentScores.find(x => x.ParticipantID === participantId);
+      openUniversalModal('Perkiraan Skor: ' + escapeHtml(sc.ExamTitle), renderScoreSummary(sc),
+        '<button class="btn btn-primary" onclick="closeUniversalModal()">Tutup</button>');
+    }
+
+    // Titik grafik satu pilihan: 'ALL' = rata-rata semua subtes, selain itu kode subtes. Hanya percobaan pertama tiap tryout.
+    function getProgressPoints(key) {
+      return STATE.studentScores.filter(x => x.Attempt === 1).map(x => {
+        const sec = x.Sections.find(s => s.SubjectID === key);
+        const score = key === 'ALL' ? (x.HasSections ? x.Score : null) : (sec ? sec.Score : null);
+        return { title: x.ExamTitle, date: String(x.SubmitTime).slice(0, 10), score };
+      }).filter(p => p.score !== null);
+    }
+
+    function renderStudentProgress() {
+      const box = document.getElementById('studentProgressBox');
+      const scores = STATE.studentScores;
+      box.classList.toggle('hidden', !scores.length);
+      if (!scores.length) return;
+      const last = scores[scores.length - 1];
+      const names = new Map();
+      if (scores.some(x => x.HasSections)) names.set('ALL', 'Rata-rata semua subtes');
+      scores.forEach(x => x.Sections.forEach(s => names.set(s.SubjectID, s.Name)));
+      const options = [...names].filter(([k]) => getProgressPoints(k).length > 1);
+      const rows = [...names].map(([k, name]) => ({ name, pts: getProgressPoints(k) })).filter(r => r.pts.length);
+      box.innerHTML = `
+        <h3 class="section">Hasil Terakhir: ${escapeHtml(last.ExamTitle)}</h3>
+        ${renderScoreSummary(last)}
+        <h3 class="section">Grafik Kemajuan</h3>
+        ${options.length ? `
+          <select id="progressSelect" class="form-control" style="max-width:320px;" aria-label="Pilih subtes" onchange="drawProgressChart()">
+            ${options.map(([k, name]) => `<option value="${escapeHtml(k)}">${escapeHtml(name)}</option>`).join('')}
+          </select>
+          <div id="progressChart" class="score-chart"></div>
+          <details class="score-note" style="margin-top:10px;"><summary style="cursor:pointer;">Lihat angka dalam tabel</summary>
+            <div class="table-responsive"><table class="data-table"><thead><tr><th>Subtes</th><th>Tryout</th><th>Tanggal</th><th>Skor</th></tr></thead>
+            <tbody>${rows.map(r => r.pts.map(p => `<tr><td>${escapeHtml(r.name)}</td><td>${escapeHtml(p.title)}</td><td>${escapeHtml(p.date)}</td><td>${p.score}</td></tr>`).join('')).join('')}</tbody></table></div>
+          </details>
+          <p class="score-note" style="margin-top:6px;">Memakai percobaan pertama di setiap tryout.</p>`
+        : '<p class="score-note">Grafik muncul setelah kamu menyelesaikan tryout kedua.</p>'}`;
+      drawProgressChart();
+    }
+
+    function drawProgressChart() {
+      const box = document.getElementById('progressChart');
+      if (!box || !box.clientWidth) return;
+      const sel = document.getElementById('progressSelect');
+      const pts = getProgressPoints(sel.value);
+      const W = box.clientWidth, H = 240, L = 40, R = 44, T = 16, B = 28;
+      const x = i => L + 12 + (W - L - R - 12) * i / (pts.length - 1);
+      const y = v => T + (H - T - B) * (1 - v / 1000);
+      const day = d => new Date(d + 'T00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+      const step = Math.ceil(pts.length / Math.max(2, Math.floor((W - L - R) / 60)));
+      const n = pts.length - 1;
+      box.innerHTML = `
+        <svg height="${H}" viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="${escapeHtml(sel.selectedOptions[0].text)}: ${pts.map(p => p.score).join(', ')}">
+          ${[0, 250, 500, 750, 1000].map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--chart-grid)"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join('')}
+          ${pts.map((p, i) => (n - i) % step ? '' : `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${escapeHtml(day(p.date))}</text>`).join('')}
+          <line class="cross" y1="${T}" y2="${H - B}" stroke="var(--text-muted)" visibility="hidden"/>
+          <polyline points="${pts.map((p, i) => x(i) + ',' + y(p.score)).join(' ')}" fill="none" stroke="var(--chart-line)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+          ${pts.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.score)}" r="5" fill="var(--chart-line)" stroke="var(--bg-card)" stroke-width="2"/>`).join('')}
+          <text class="end" x="${x(n) + 11}" y="${y(pts[n].score) + 5}">${pts[n].score}</text>
+        </svg><div class="score-tip hidden"></div>`;
+      const svg = box.querySelector('svg'), tip = box.querySelector('.score-tip'), cross = svg.querySelector('.cross');
+      let cur = n;
+      const show = i => {
+        cur = Math.max(0, Math.min(n, i));
+        cross.setAttribute('x1', x(cur)); cross.setAttribute('x2', x(cur)); cross.setAttribute('visibility', 'visible');
+        const b = document.createElement('b'); b.textContent = pts[cur].score;
+        tip.replaceChildren(b, `${pts[cur].title}, ${day(pts[cur].date)}`);
+        tip.classList.remove('hidden');
+        // Kotak keterangan di sisi yang lebih lapang supaya tidak menutupi titiknya
+        tip.style.left = (x(cur) > W / 2 ? Math.max(0, x(cur) - tip.offsetWidth - 12) : x(cur) + 12) + 'px';
+      };
+      const hide = () => { tip.classList.add('hidden'); cross.setAttribute('visibility', 'hidden'); };
+      const point = e => show(Math.round((e.clientX - svg.getBoundingClientRect().left - x(0)) / (x(1) - x(0))));
+      svg.onpointermove = point; svg.onpointerdown = point; svg.onpointerleave = hide;
+      svg.onfocus = () => show(cur); svg.onblur = hide;
+      svg.onkeydown = e => {
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); show(cur + (e.key === 'ArrowLeft' ? -1 : 1)); }
+      };
+    }
+    window.addEventListener('resize', () => drawProgressChart());
 
     // Info masa aktif di beranda siswa; tombol WhatsApp muncul bila tinggal 7 hari atau sudah berakhir
     function renderStudentAccessNotice(access, student) {
@@ -6888,13 +7001,13 @@
             </details>
           </div>`;
       }).join('');
-      const s = res.summary || {};
+      const sc = STATE.studentScores.find(x => x.ParticipantID === participantId);
       const panel = document.getElementById('studentReviewPanel');
       panel.innerHTML = `
         <div class="anbk-panel-icon"><i class="fa-solid fa-chart-line"></i></div>
         <h2 class="anbk-panel-title">Reviu Hasil Ujian</h2>
         <div class="review-subject"><i class="fa-solid fa-book"></i> ${escapeHtml((res.exam && res.exam.ExamTitle) || '')}</div>
-        <p class="anbk-panel-sub">Nilai akhir: <b style="color:var(--text-main);">${escapeHtml(String(s.FinalGrade))} (${escapeHtml(String(s.IsPassed))})</b></p>
+        <p class="anbk-panel-sub">${sc ? `Perkiraan skor: <b style="color:var(--text-main);">${sc.Score}</b>` : ''}</p>
         <div class="review-row head"><div>No.</div><div><i class="fa-solid fa-user-pen"></i> Jawaban Anda</div><div><i class="fa-solid fa-key"></i> Kunci Jawaban</div></div>
         ${rows}
         <div style="text-align:center; margin-top:28px;"><button type="button" class="anbk-pill" onclick="showStudentScreen('home')">Kembali ke Daftar Ujian</button></div>
@@ -7529,11 +7642,7 @@
       document.getElementById('examRunnerView').classList.add('hidden');
       document.getElementById('studentDashboardView').classList.remove('hidden');
       if (res) {
-        if (res.showScore && res.result) {
-          showToast(`Ujian selesai! Nilai ${res.result.IsProvisional === 'TRUE' ? 'sementara' : 'akhir'} Anda: ${res.result.FinalGrade} (${res.result.IsPassed})`, 'success');
-        } else {
-          showToast('Ujian berhasil dikumpulkan! Terima kasih telah mengikuti ujian.', 'success');
-        }
+        showToast(res.showScore ? 'Ujian selesai! Perkiraan skor Anda ada di beranda.' : 'Ujian berhasil dikumpulkan! Terima kasih telah mengikuti ujian.', 'success');
       }
       loadStudentDashboard();
     }
@@ -8537,7 +8646,7 @@
     }
 
     async function handleForceStopSingle(participantId, studentName) {
-      if (!confirm('Hentikan paksa ujian siswa "' + studentName + '" sekarang? Jawaban yang sudah tersimpan akan langsung dihitung menjadi nilai akhir.')) return;
+      if (!confirm('Hentikan paksa ujian siswa "' + studentName + '" sekarang? Jawaban yang sudah tersimpan akan langsung dihitung menjadi skor.')) return;
       const res = await callBackend('forceSubmitParticipants', [STATE.token, { participantId: participantId }], 'Menghentikan paksa ujian siswa...');
       showToast((res && res.message) ? res.message : 'Selesai', (res && res.success) ? 'success' : 'error');
       if (res && res.success) loadMonitoringData();
@@ -9301,7 +9410,7 @@
           <div style="font-size:13px;">
             <strong>Ujian:</strong> ${escapeHtml(res.exam.ExamTitle)} (${escapeHtml(res.exam.SubjectName)}) •
             <strong>Jumlah Soal Essay:</strong> ${res.essayQuestions.length} butir •
-            <span class="badge badge-blue">Skor maks. tiap essay = bobot soal &middot; Nilai akhir maks. 100</span>
+            <span class="badge badge-blue">Skor maks. tiap essay = bobot soal</span>
           </div>
           <div style="display:flex; flex-wrap:wrap; gap:8px;">
             <button class="btn btn-primary btn-sm" onclick="exportEssayAnswersToWord()">
@@ -9313,7 +9422,7 @@
           </div>
         </div>
         <div style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">
-          * Skor essay setiap soal dibatasi <strong>0 sampai bobot soal</strong> itu. Nilai akhir = total poin (termasuk essay) dibagi total bobot semua soal x 100. Essay yang belum dinilai ditandai <strong>Sementara</strong>.
+          * Skor essay setiap soal dibatasi <strong>0 sampai bobot soal</strong> itu. Nilai essay ikut dihitung dalam perkiraan skor. Essay yang belum dinilai ditandai <strong>Sementara</strong>.
         </div>
         <div class="table-responsive">
           <table class="data-table">
@@ -9395,7 +9504,7 @@
         return;
       }
 
-      const res = await callBackend('saveEssayScores', [STATE.token, { examId: examId, scores: scores }], 'Menyimpan nilai essay & menghitung ulang nilai akhir...');
+      const res = await callBackend('saveEssayScores', [STATE.token, { examId: examId, scores: scores }], 'Menyimpan nilai essay & menghitung ulang skor...');
       showToast((res && res.message) ? res.message : 'Selesai', (res && res.success) ? 'success' : 'error');
       if (res && res.success) {
         closeUniversalModal();

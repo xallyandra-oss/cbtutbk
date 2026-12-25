@@ -38,9 +38,8 @@ Angka berasal dari ringkasan hasil pencarian media, belum dicocokkan dengan doku
    Pemasangan baru: `pasang.sql`, lalu semua file bernomor berurutan. `001-batasi-pengawas.sql` sudah dijalankan di Supabase asli.
    `SUPABASE_CONFIG` di `index.html` sudah berisi Project URL dan publishable key proyek asli.
 2. **Mesin ujian: selesai.** Lolos uji lokal, database sudah terpasang; alur siswa belum dicoba di Supabase asli. Lihat "Cara kerja subtes".
-3. **Hasil: berikutnya.** Skor per subtes tanpa nilai minus dan tanpa KKM, peringkat, grafik kemajuan, subtes terlemah.
-   Mulai dari skor berbobot kesulitan dan sebut "perkiraan skor"; IRT menunggu peserta cukup banyak.
-4. **Isi.** Skill penyusun soal UTBK dan paket tryout pertama.
+3. **Hasil: selesai di branch `tahap-3-hasil`.** `002-skor-subtes.sql` belum dijalankan di Supabase asli. Jalankan dulu, baru gabungkan ke `main`.
+4. **Isi: berikutnya.** Skill penyusun soal UTBK dan paket tryout pertama.
 
 ## Cara kerja subtes
 - `exams.SectionsJSON` menyimpan susunan subtes (`SubjectID`, `SubjectName`, `BankID`, `Count`, `Minutes`). Kosong berarti ujian biasa dengan satu timer.
@@ -50,7 +49,15 @@ Angka berasal dari ringkasan hasil pencarian media, belum dicocokkan dengan doku
 - Setelah ada peserta, naskah dan jumlah soal terkunci. Mengganti token memakai `setActiveExamToken`, jangan `saveExam`.
 - `ISIAN` memakai `AnswerKeys` (daftar jawaban yang diterima, dipisah titik koma di layar, Excel, dan Word). Aturan pencocokan ada di `cbt_teks_isian` dan `cbt_angka_isian`.
 
+## Cara kerja skor
+- Skor subtes 0 sampai 1000 = 1000 x jumlah(bobot x nilai) / jumlah(bobot). Bobot = bobot soal x tingkat (Mudah 1, Sedang 2, Sukar 3), nilai 0 sampai 1.
+  Skor total = rata-rata skor subtes. Sebut selalu "perkiraan skor". IRT menunggu peserta cukup banyak.
+- `exam_scores` diisi trigger pada `results`, jadi ikut saat dikumpulkan, dihitung ulang, dipulihkan, atau dihapus. Tabel ini tidak masuk cadangan karena bisa dihitung ulang.
+- Mengubah tingkat kesulitan di bank soal baru berlaku setelah ujian disimpan ulang lalu "Hitung Ulang Nilai".
+- Peringkat, rata-rata, dan grafik memakai percobaan pertama tiap siswa. Siswa hanya menerima datanya sendiri (`getStudentProgress`), dan hanya bila `ShowScore` aktif.
+- KKM dan ketuntasan masih dihitung di database lama, tetapi tidak ditampilkan. Jangan dimunculkan lagi.
+
 ## Menguji
-Mesin ujian: jalankan juga `uji/uji-mesin-ujian.sql` dan, setelah `001`, `uji/uji-pengawas.sql` (semua perubahannya dibatalkan di akhir).
+Mesin ujian: jalankan juga `uji/uji-mesin-ujian.sql` dan, setelah `001` dan `002`, `uji/uji-pengawas.sql` serta `uji/uji-skor.sql` (semua perubahannya dibatalkan di akhir).
 Pasang `uji/supabase-tiruan.sql` lalu `database/pasang.sql` di database PostgreSQL lokal yang kosong. Jalankan `index.html` dengan Playwright,
 arahkan permintaan `rpc/cbt_api` ke database itu sebagai role `anon`, lalu uji alur admin sampai siswa, termasuk layar 360 px.
