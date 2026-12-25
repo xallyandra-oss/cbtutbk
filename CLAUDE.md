@@ -35,7 +35,7 @@ Angka berasal dari ringkasan hasil pencarian media, belum dicocokkan dengan doku
 
 ## Tahap
 1. **Fondasi: selesai.** Pemasangan database dan identitas. Sudah dipasang di Supabase asli (versi tahap 2). `pasang.sql` jangan diubah lagi; perubahan database berikutnya memakai file bernomor.
-   Pemasangan baru: `pasang.sql`, lalu semua file bernomor berurutan. `001-batasi-pengawas.sql` menunggu dijalankan pemilik di Supabase asli.
+   Pemasangan baru: `pasang.sql`, lalu semua file bernomor berurutan. `001-batasi-pengawas.sql` sudah dijalankan di Supabase asli.
    `SUPABASE_CONFIG` di `index.html` sudah berisi Project URL dan publishable key proyek asli.
 2. **Mesin ujian: selesai.** Lolos uji lokal, database sudah terpasang; alur siswa belum dicoba di Supabase asli. Lihat "Cara kerja subtes".
 3. **Hasil: berikutnya.** Skor per subtes tanpa nilai minus dan tanpa KKM, peringkat, grafik kemajuan, subtes terlemah.
