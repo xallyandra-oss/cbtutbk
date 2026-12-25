@@ -33,9 +33,9 @@ Total 160 soal, 195 menit. Durasi harus bisa diubah admin.
 Angka berasal dari ringkasan hasil pencarian media, belum dicocokkan dengan dokumen resmi SNPMB.
 
 ## Tahap
-1. **Fondasi: selesai.** Pemasangan database dan identitas. Lolos uji di PostgreSQL lokal, belum dipasang di Supabase asli.
+1. **Fondasi: selesai.** Pemasangan database dan identitas. Sudah dipasang di Supabase asli (versi tahap 2). `pasang.sql` jangan diubah lagi; perubahan database berikutnya mulai dari `001-...sql`.
    `SUPABASE_CONFIG` di `index.html` sudah berisi Project URL dan publishable key proyek asli.
-2. **Mesin ujian: selesai di branch `tahap-2-mesin-ujian`.** Lolos uji lokal, belum dipasang di Supabase asli. Lihat "Cara kerja subtes".
+2. **Mesin ujian: selesai di branch `tahap-2-mesin-ujian`.** Lolos uji lokal, database sudah terpasang; alur siswa belum dicoba di Supabase asli. Lihat "Cara kerja subtes".
 3. **Hasil: berikutnya.** Skor per subtes tanpa nilai minus dan tanpa KKM, peringkat, grafik kemajuan, subtes terlemah.
    Mulai dari skor berbobot kesulitan dan sebut "perkiraan skor"; IRT menunggu peserta cukup banyak.
 4. **Isi.** Skill penyusun soal UTBK dan paket tryout pertama.
