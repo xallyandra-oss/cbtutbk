@@ -1,0 +1,46 @@
+# Tryout UTBK-SNBT
+
+Aplikasi tryout berbayar untuk siswa SMA. Penyelenggara menjual akun login, jadi yang tampil adalah nama organisasi, bukan sekolah.
+Balas pemilik proyek dalam Bahasa Indonesia yang sederhana; pemilik menjalankan SQL sendiri lewat Supabase SQL Editor.
+
+## Susunan
+- `index.html`: seluruh antarmuka (admin, pengawas, siswa). Semua permintaan lewat satu fungsi database, `cbt_api(p_action, p_args)`.
+- `database/pasang.sql`: pemasangan database dari nol. Perubahan setelah situs dipakai ditulis sebagai file baru bernomor
+  (`001-...sql` dan `001-kembalikan.sql`): aman diulang, dalam satu transaksi, dan batal otomatis bila tidak cocok.
+- Situs terbit lewat GitHub Pages dari `main`. Aplikasi ini terpisah dari EduCBT (SD/SMP): repo, proyek Supabase, dan pelanggannya berbeda.
+
+## Aturan penting
+- Repo ini publik. Jangan menaruh kata sandi, kunci `service_role`, data pelanggan, atau ekspor fungsi yang memuat rahasia.
+- Publik hanya boleh memanggil `cbt_api` dan `izin_unggah_berlaku`. Fungsi dan tabel baru harus ditutup dari `anon`, dan tabel memakai RLS.
+- Situs GitHub Pages satu akun berbagi localStorage. Kunci penyimpanan wajib berawalan `UTBK_CBT_`, dan nama cache di `sw.js` harus unik.
+- `cbt_rahasia` menyimpan kunci pengacak kata sandi. Mengubahnya membuat semua kata sandi tidak berlaku.
+- Pengawas ruang boleh melihat monitoring, tetapi ditolak oleh `cbt_require_admin`.
+- Aplikasi mengacak soal dan opsi, jadi pembahasan tidak boleh menyebut huruf opsi atau nomor soal.
+
+## Struktur UTBK-SNBT 2027
+Total 160 soal, 195 menit. Durasi harus bisa diubah admin.
+
+| Kode | Subtes | Soal | Menit |
+|---|---|---|---|
+| PU | Penalaran Umum | 30 | 30 |
+| PPU | Pengetahuan dan Pemahaman Umum | 20 | 15 |
+| PBM | Pemahaman Bacaan dan Menulis | 20 | 25 |
+| PK | Pengetahuan Kuantitatif | 20 | 20 |
+| LIP | Literasi Ilmu Pengetahuan (dulu Literasi Bahasa Indonesia) | 30 | 42,5 (angka 2026) |
+| LBE | Literasi dalam Bahasa Inggris | 20 | 20 (angka 2026) |
+| PM | Penalaran Matematika | 20 | 42,5 (angka 2026) |
+
+Angka berasal dari ringkasan hasil pencarian media, belum dicocokkan dengan dokumen resmi SNPMB.
+
+## Tahap
+1. **Fondasi: selesai.** Pemasangan database dan identitas. Lolos uji di PostgreSQL lokal, belum dipasang di Supabase asli.
+   `SUPABASE_CONFIG` di `index.html` masih contoh; tunggu Project URL dan publishable key dari pemilik.
+2. **Mesin ujian: berikutnya.** Timer per subtes yang dijaga server, pindah otomatis, tidak bisa kembali ke subtes sebelumnya.
+   Isian singkat dikoreksi otomatis (sekarang `ESSAY` dikoreksi manual).
+3. **Hasil.** Skor per subtes tanpa nilai minus dan tanpa KKM, peringkat, grafik kemajuan, subtes terlemah.
+   Mulai dari skor berbobot kesulitan dan sebut "perkiraan skor"; IRT menunggu peserta cukup banyak.
+4. **Isi.** Skill penyusun soal UTBK dan paket tryout pertama.
+
+## Menguji
+Pasang `uji/supabase-tiruan.sql` lalu `database/pasang.sql` di database PostgreSQL lokal yang kosong. Jalankan `index.html` dengan Playwright,
+arahkan permintaan `rpc/cbt_api` ke database itu sebagai role `anon`, lalu uji alur admin sampai siswa, termasuk layar 360 px.
