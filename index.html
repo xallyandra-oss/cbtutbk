@@ -628,7 +628,8 @@
     /* ================= HALAMAN UJIAN SISWA (FOCUS MODE TANPA SIDEBAR) ================= */
     /* Gaya ANBK untuk semua layar siswa. :where() menjaga spesifisitas nol agar font ikon & rumus tidak tertimpa. */
     :where(.anbk, .anbk *) { font-family: 'Poppins', 'Inter', sans-serif; }
-    mjx-c { font-family: inherit; } /* aturan font global di atas menimpa font rumus MathJax */
+    :where(mjx-math, mjx-math *) { font-family: inherit; } /* aturan font global di atas menimpa font rumus MathJax */
+    :where(mjx-math) { font-family: MJXZERO, MJXTEX; }
     .anbk { --primary: #0d6efd; --primary-dark: #326698; --primary-light: #e7f1ff; --anbk-head: #326698; }
     body.dark-mode .anbk { --primary-light: rgba(13, 110, 253, 0.22); }
     .anbk-header {
