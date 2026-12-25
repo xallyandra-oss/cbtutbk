@@ -47,7 +47,7 @@ Angka berasal dari ringkasan hasil pencarian media, belum dicocokkan dengan doku
 - `cbt_hitung_subtes` menentukan subtes yang berjalan dari jam server. Nomor subtes hanya bisa naik, dan waktu tetap berjalan walau siswa keluar.
 - `cbt_muat_ujian` hanya mengirim soal subtes yang sedang berjalan. Layar siswa memanggil `lanjutSubtes` saat waktunya habis.
 - Setelah ada peserta, naskah dan jumlah soal terkunci. Mengganti token memakai `setActiveExamToken`, jangan `saveExam`.
-- `cbt_urutan_soal` (`003-urutan-soal.sql`, belum dijalankan di Supabase asli) menyusun nomor soal saat siswa mulai: soal dengan `StimulusText` dan
+- `cbt_urutan_soal` (`003-urutan-soal.sql`, sudah dijalankan di Supabase asli) menyusun nomor soal saat siswa mulai: soal dengan `StimulusText` dan
   `StimulusImageURL` yang sama selalu berdampingan, acak ataupun tidak. Soal impor Word menaruh bacaan di teks soal, jadi tidak ikut dikelompokkan.
 - `ISIAN` memakai `AnswerKeys` (daftar jawaban yang diterima, dipisah titik koma di layar, Excel, dan Word). Aturan pencocokan ada di `cbt_teks_isian` dan `cbt_angka_isian`.
 
