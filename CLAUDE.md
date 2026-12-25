@@ -15,6 +15,7 @@ Balas pemilik proyek dalam Bahasa Indonesia yang sederhana; pemilik menjalankan 
 - Situs GitHub Pages satu akun berbagi localStorage. Kunci penyimpanan wajib berawalan `UTBK_CBT_`, dan nama cache di `sw.js` harus unik.
 - `cbt_rahasia` menyimpan kunci pengacak kata sandi. Mengubahnya membuat semua kata sandi tidak berlaku.
 - Pengawas ruang boleh melihat monitoring, tetapi ditolak oleh `cbt_require_admin`.
+  `001-batasi-pengawas.sql` menambah daftar aksi yang diizinkan untuk pengawas di awal `cbt_api`. Aksi baru untuk pengawas harus didaftarkan di sana.
 - Aplikasi mengacak soal dan opsi, jadi pembahasan tidak boleh menyebut huruf opsi atau nomor soal.
 
 ## Struktur UTBK-SNBT 2027
@@ -33,7 +34,8 @@ Total 160 soal, 195 menit. Durasi harus bisa diubah admin.
 Angka berasal dari ringkasan hasil pencarian media, belum dicocokkan dengan dokumen resmi SNPMB.
 
 ## Tahap
-1. **Fondasi: selesai.** Pemasangan database dan identitas. Sudah dipasang di Supabase asli (versi tahap 2). `pasang.sql` jangan diubah lagi; perubahan database berikutnya mulai dari `001-...sql`.
+1. **Fondasi: selesai.** Pemasangan database dan identitas. Sudah dipasang di Supabase asli (versi tahap 2). `pasang.sql` jangan diubah lagi; perubahan database berikutnya memakai file bernomor.
+   Pemasangan baru: `pasang.sql`, lalu semua file bernomor berurutan. `001-batasi-pengawas.sql` menunggu dijalankan pemilik di Supabase asli.
    `SUPABASE_CONFIG` di `index.html` sudah berisi Project URL dan publishable key proyek asli.
 2. **Mesin ujian: selesai.** Lolos uji lokal, database sudah terpasang; alur siswa belum dicoba di Supabase asli. Lihat "Cara kerja subtes".
 3. **Hasil: berikutnya.** Skor per subtes tanpa nilai minus dan tanpa KKM, peringkat, grafik kemajuan, subtes terlemah.
@@ -49,6 +51,6 @@ Angka berasal dari ringkasan hasil pencarian media, belum dicocokkan dengan doku
 - `ISIAN` memakai `AnswerKeys` (daftar jawaban yang diterima, dipisah titik koma di layar, Excel, dan Word). Aturan pencocokan ada di `cbt_teks_isian` dan `cbt_angka_isian`.
 
 ## Menguji
-Mesin ujian: jalankan juga `uji/uji-mesin-ujian.sql` (semua perubahannya dibatalkan di akhir).
+Mesin ujian: jalankan juga `uji/uji-mesin-ujian.sql` dan, setelah `001`, `uji/uji-pengawas.sql` (semua perubahannya dibatalkan di akhir).
 Pasang `uji/supabase-tiruan.sql` lalu `database/pasang.sql` di database PostgreSQL lokal yang kosong. Jalankan `index.html` dengan Playwright,
 arahkan permintaan `rpc/cbt_api` ke database itu sebagai role `anon`, lalu uji alur admin sampai siswa, termasuk layar 360 px.
