@@ -38,7 +38,7 @@ Angka berasal dari ringkasan hasil pencarian media, belum dicocokkan dengan doku
    Pemasangan baru: `pasang.sql`, lalu semua file bernomor berurutan. `001-batasi-pengawas.sql` sudah dijalankan di Supabase asli.
    `SUPABASE_CONFIG` di `index.html` sudah berisi Project URL dan publishable key proyek asli.
 2. **Mesin ujian: selesai.** Lolos uji lokal, database sudah terpasang; alur siswa belum dicoba di Supabase asli. Lihat "Cara kerja subtes".
-3. **Hasil: selesai di branch `tahap-3-hasil`.** `002-skor-subtes.sql` belum dijalankan di Supabase asli. Jalankan dulu, baru gabungkan ke `main`.
+3. **Hasil: selesai.** `002-skor-subtes.sql` sudah dijalankan di Supabase asli. Alur siswa sampai skor belum dicoba di sana. Lihat "Cara kerja skor".
 4. **Isi: berikutnya.** Skill penyusun soal UTBK dan paket tryout pertama.
 
 ## Cara kerja subtes
