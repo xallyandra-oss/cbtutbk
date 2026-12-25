@@ -308,6 +308,14 @@ create table if not exists public.users (
     primary key ("UserID")
 );
 
+-- Ujian bersubtes. "SectionsJSON" kosong berarti ujian biasa dengan satu timer.
+-- exams: susunan subtes. exam_participants: salinannya saat peserta mulai, subtes yang sedang berjalan, dan batas waktunya.
+alter table public.exams add column if not exists "SectionsJSON" text default '';
+alter table public.exam_questions add column if not exists "SectionNumber" integer default 0;
+alter table public.exam_participants add column if not exists "SectionsJSON" text default '';
+alter table public.exam_participants add column if not exists "SectionNumber" integer default 0;
+alter table public.exam_participants add column if not exists "SectionDeadline" timestamp with time zone;
+
 -- Kunci acak untuk mengacak kata sandi. Jangan diubah atau dihapus: semua kata sandi menjadi tidak berlaku.
 create table if not exists public.cbt_rahasia (nama text primary key, nilai text not null);
 insert into public.cbt_rahasia values ('kunci_sandi', encode(extensions.gen_random_bytes(32), 'hex')) on conflict do nothing;
@@ -359,6 +367,25 @@ AS $function$
   SELECT array_remove(string_to_array(regexp_replace(coalesce(p_sess->>'SubjectIDs', ''), '\s+', '', 'g'), ','), '');
 $function$;
 
+CREATE OR REPLACE FUNCTION public.cbt_angka_isian(p_val text)
+ RETURNS numeric[]
+ LANGUAGE plpgsql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+-- Semua arti angka yang mungkin: "0,5" dan "0.5" sama; "1.250" bisa berarti 1250 atau 1,25.
+DECLARE
+  v TEXT := public.cbt_teks_isian(p_val);
+  h NUMERIC[] := ARRAY[]::numeric[];
+BEGIN
+  IF length(v) > 200 THEN RETURN h; END IF;
+  IF v ~ '^[+-]?[0-9]+$' OR v ~ '^[+-]?[0-9]*[.,][0-9]+$' THEN h := h || replace(v, ',', '.')::numeric; END IF;
+  IF v ~ '^[+-]?[1-9][0-9]{0,2}([.][0-9]{3})+(,[0-9]+)?$' THEN h := h || replace(replace(v, '.', ''), ',', '.')::numeric; END IF;
+  IF v ~ '^[+-]?[1-9][0-9]{0,2}(,[0-9]{3})+([.][0-9]+)?$' THEN h := h || replace(v, ',', '')::numeric; END IF;
+  RETURN h;
+END;
+$function$;
+
 CREATE OR REPLACE FUNCTION public.cbt_api(p_action text, p_args jsonb DEFAULT '[]'::jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -389,6 +416,8 @@ DECLARE
   v_cnt INT;
   v_cnt2 INT;
   v_idx INT;
+  v_sections JSONB := '[]'::jsonb;
+  v_tetap BOOLEAN := false;
 BEGIN
   -- ======================== 1. PUBLIC SETTINGS ========================
   IF p_action = 'getPublicSettings' THEN
@@ -1044,6 +1073,10 @@ BEGIN
       RETURN jsonb_build_object('success', false, 'message', 'Bank Soal, Jenis Soal, dan Teks Soal wajib diisi.');
     END IF;
 
+    IF v_txt NOT IN ('PG', 'PGK', 'MENJODOHKAN', 'BENAR_SALAH', 'ISIAN', 'ESSAY') THEN
+      RETURN jsonb_build_object('success', false, 'message', 'Jenis soal tidak dikenal.');
+    END IF;
+
     v_arr := coalesce(v_arg1->'Options', '[]'::jsonb);
     v_obj := 'null'::jsonb;
 
@@ -1057,7 +1090,7 @@ BEGIN
       END IF;
     END IF;
 
-    IF v_txt <> 'ESSAY' AND (jsonb_typeof(v_arr) <> 'array' OR jsonb_array_length(v_arr) = 0) THEN
+    IF v_txt NOT IN ('ESSAY', 'ISIAN') AND (jsonb_typeof(v_arr) <> 'array' OR jsonb_array_length(v_arr) = 0) THEN
       RETURN jsonb_build_object('success', false, 'message', 'Daftar opsi jawaban tidak boleh kosong. Penyimpanan dibatalkan agar opsi lama tetap aman.');
     END IF;
 
@@ -1082,6 +1115,18 @@ BEGIN
         coalesce(el->>'OptionLabel', '1'),
         CASE WHEN upper(coalesce(el->>'PairText', '')) IN ('SALAH','S','FALSE') THEN 'SALAH' ELSE 'BENAR' END
       ), '{}'::jsonb) INTO v_obj FROM jsonb_array_elements(v_arr) el;
+    ELSIF v_txt = 'ISIAN' THEN
+      -- Kunci isian: daftar jawaban yang diterima
+      SELECT coalesce(jsonb_agg(k ORDER BY n), '[]'::jsonb) INTO v_obj FROM (
+        SELECT trim(val) AS k, min(ord) AS n
+        FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(v_arg1->'AnswerKeys') = 'array' THEN v_arg1->'AnswerKeys' ELSE '[]'::jsonb END) WITH ORDINALITY AS t(val, ord)
+        WHERE public.cbt_teks_isian(val) <> '' GROUP BY trim(val)
+      ) x;
+      IF jsonb_array_length(v_obj) = 0 THEN RETURN jsonb_build_object('success', false, 'message', 'Isi minimal 1 kunci jawaban untuk soal isian singkat.'); END IF;
+      IF jsonb_array_length(v_obj) > 20 OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(v_obj) val WHERE length(val) > 100) THEN
+        RETURN jsonb_build_object('success', false, 'message', 'Kunci isian singkat paling banyak 20 jawaban, masing-masing 100 karakter.');
+      END IF;
+      v_arr := '[]'::jsonb;
     ELSIF v_txt = 'ESSAY' THEN
       v_obj := to_jsonb('KOREKSI_MANUAL'::text);
       v_arr := '[]'::jsonb;
@@ -1153,7 +1198,16 @@ BEGIN
     v_session := public.cbt_require_auth(v_token, ARRAY['GURU']);
     v_id := trim(coalesce(v_arg1->>'ExamID', ''));
     v_id2 := trim(coalesce(v_arg1->>'BankID', ''));
-    IF trim(coalesce(v_arg1->>'ExamTitle','')) = '' OR v_id2 = '' THEN
+    IF jsonb_typeof(v_arg1->'Sections') = 'array' THEN v_sections := v_arg1->'Sections'; END IF;
+    IF v_id <> '' THEN
+      SELECT * INTO v_exam FROM public.exams WHERE "ExamID" = v_id FOR UPDATE;
+      IF NOT FOUND THEN RETURN jsonb_build_object('success', false, 'message', 'Ujian tidak ditemukan.'); END IF;
+    END IF;
+    IF jsonb_array_length(v_sections) > 0 OR coalesce(v_exam."SectionsJSON", '') <> '' THEN
+      PERFORM public.cbt_require_admin(v_session);
+    END IF;
+    IF jsonb_array_length(v_sections) > 0 THEN v_id2 := ''; END IF;
+    IF trim(coalesce(v_arg1->>'ExamTitle','')) = '' OR (v_id2 = '' AND jsonb_array_length(v_sections) = 0) THEN
       RETURN jsonb_build_object('success', false, 'message', 'Nama Ujian dan Bank Soal wajib diisi.');
     END IF;
     IF trim(coalesce(v_arg1->>'ManualExamURL', '')) <> '' AND trim(v_arg1->>'ManualExamURL') !~* '^https?://' THEN
@@ -1163,6 +1217,37 @@ BEGIN
     -- Pastikan opsi soal lengkap sebelum membuat snapshot ujian
     PERFORM public.cbt_auto_heal_missing_options();
 
+    -- Setelah ada peserta, susunan soal dikunci. Menyimpan ulang hanya memperbarui isi soal yang sama (misalnya kunci yang salah).
+    v_tetap := v_id <> '' AND EXISTS (SELECT 1 FROM public.exam_participants WHERE "ExamID" = v_id);
+
+    IF jsonb_array_length(v_sections) > 0 THEN
+      v_sections := public.cbt_rapikan_subtes(v_sections);
+      IF v_tetap AND (SELECT jsonb_agg(jsonb_build_array(el->'BankID', el->'Count') ORDER BY n) FROM jsonb_array_elements(v_sections) WITH ORDINALITY t(el, n))
+         IS DISTINCT FROM (SELECT jsonb_agg(jsonb_build_array(el->'BankID', el->'Count') ORDER BY n)
+                           FROM jsonb_array_elements(coalesce(nullif(v_exam."SectionsJSON", ''), '[]')::jsonb) WITH ORDINALITY t(el, n)) THEN
+        RETURN jsonb_build_object('success', false, 'message', 'Ujian ini sudah dikerjakan peserta, jadi naskah dan jumlah soalnya tidak bisa diubah. Durasi dan jadwal masih bisa. Untuk susunan soal lain, buat ujian baru.');
+      END IF;
+      v_arr := '[]'::jsonb;
+      FOR v_elem, v_idx IN SELECT el, n FROM jsonb_array_elements(v_sections) WITH ORDINALITY t(el, n) ORDER BY n LOOP
+        v_res := public.cbt_api('getQuestionsByFilter', jsonb_build_array(v_token, jsonb_build_object('BankID', v_elem->>'BankID')));
+        v_obj := coalesce(v_res->'questions', '[]'::jsonb);
+        IF NOT v_tetap THEN
+          IF jsonb_array_length(v_obj) < (v_elem->>'Count')::int THEN
+            RETURN jsonb_build_object('success', false, 'message', 'Naskah untuk ' || (v_elem->>'SubjectName') || ' baru berisi ' || jsonb_array_length(v_obj) || ' soal, sedangkan yang diminta ' || (v_elem->>'Count') || '.');
+          END IF;
+          SELECT jsonb_agg(el ORDER BY n) INTO v_obj FROM (
+            SELECT el, n FROM jsonb_array_elements(v_obj) WITH ORDINALITY t(el, n) ORDER BY random() LIMIT (v_elem->>'Count')::int
+          ) pilih;
+        END IF;
+        SELECT v_arr || coalesce(jsonb_agg(el || jsonb_build_object('SectionNumber', v_idx) ORDER BY n), '[]'::jsonb) INTO v_arr
+        FROM jsonb_array_elements(v_obj) WITH ORDINALITY t(el, n);
+      END LOOP;
+    ELSE
+    IF coalesce(v_exam."SectionsJSON", '') <> '' AND v_tetap THEN
+      RETURN jsonb_build_object('success', false, 'message', 'Ujian bersubtes yang sudah dikerjakan peserta tidak bisa diubah menjadi ujian biasa. Buat ujian baru.');
+    END IF;
+    v_tetap := v_tetap AND coalesce(v_arg1->>'SelectionMethod', 'RANDOM') <> 'MANUAL' AND v_exam."SelectionMethod" IS DISTINCT FROM 'MANUAL'
+      AND v_exam."BankID" = v_id2 AND v_exam."QuestionCount" = coalesce((v_arg1->>'QuestionCount')::int, 20);
     -- Ambil daftar soal bank
     v_res := public.cbt_api('getQuestionsByFilter', jsonb_build_array(v_token, jsonb_build_object('BankID', v_id2)));
     v_arr := coalesce(v_res->'questions', '[]'::jsonb);
@@ -1174,10 +1259,11 @@ BEGIN
       SELECT coalesce(jsonb_agg(el), '[]'::jsonb) INTO v_arr
       FROM jsonb_array_elements(v_arr) el
       WHERE (el->>'QuestionID') IN (SELECT value FROM jsonb_array_elements_text(coalesce(v_arg1->'SelectedQuestionIDs', '[]'::jsonb)));
-    ELSE
+    ELSIF NOT v_tetap THEN
       SELECT coalesce(jsonb_agg(el), '[]'::jsonb) INTO v_arr FROM (
         SELECT el FROM jsonb_array_elements(v_arr) el ORDER BY random() LIMIT GREATEST(1, coalesce((v_arg1->>'QuestionCount')::int, 20))
       ) sub;
+    END IF;
     END IF;
 
     v_txt := CASE WHEN jsonb_typeof(v_arg1->'ClassIDs') = 'array'
@@ -1215,7 +1301,7 @@ BEGIN
         "KKM" = coalesce((v_arg1->>'KKM')::double precision, 75),
         "Status" = coalesce(v_arg1->>'Status', 'Draft')
       WHERE "ExamID" = v_id;
-      DELETE FROM public.exam_questions WHERE "ExamID" = v_id;
+      IF NOT v_tetap THEN DELETE FROM public.exam_questions WHERE "ExamID" = v_id; END IF;
     ELSE
       v_id := public.cbt_gen_id('EXM');
       PERFORM public.cbt_assert_subject_allowed(v_session, v_arg1->>'SubjectID');
@@ -1238,17 +1324,38 @@ BEGIN
     END IF;
 
     v_idx := 0;
-    FOR v_elem IN SELECT * FROM jsonb_array_elements(v_arr) LOOP
-      v_idx := v_idx + 1;
-      INSERT INTO public.exam_questions ("ExamQuestionID","ExamID","QuestionID","OrderNumber","QuestionSnapshotJSON")
-      VALUES (public.cbt_gen_id('EXQ'), v_id, v_elem->>'QuestionID', v_idx, v_elem::text);
-    END LOOP;
+    IF v_tetap THEN
+      UPDATE public.exam_questions eq SET "QuestionSnapshotJSON" = el::text
+      FROM jsonb_array_elements(v_arr) el WHERE eq."ExamID" = v_id AND eq."QuestionID" = el->>'QuestionID';
+    ELSE
+      FOR v_elem IN SELECT * FROM jsonb_array_elements(v_arr) LOOP
+        v_idx := v_idx + 1;
+        INSERT INTO public.exam_questions ("ExamQuestionID","ExamID","QuestionID","OrderNumber","QuestionSnapshotJSON","SectionNumber")
+        VALUES (public.cbt_gen_id('EXQ'), v_id, v_elem->>'QuestionID', v_idx, v_elem::text, coalesce((v_elem->>'SectionNumber')::int, 0));
+      END LOOP;
+    END IF;
+    SELECT count(*) INTO v_idx FROM public.exam_questions WHERE "ExamID" = v_id;
+    UPDATE public.exams SET "QuestionCount" = v_idx, "SectionsJSON" = '' WHERE "ExamID" = v_id;
+    IF jsonb_array_length(v_sections) > 0 THEN
+      UPDATE public.exams SET "SectionsJSON" = v_sections::text, "SubjectID" = '', "BankID" = '',
+        "SubjectName" = jsonb_array_length(v_sections) || ' subtes', "SelectionMethod" = 'RANDOM', "MinSubmitMinutes" = 0,
+        "DurationMinutes" = (SELECT ceil(sum((el->>'Minutes')::numeric)) FROM jsonb_array_elements(v_sections) el)
+      WHERE "ExamID" = v_id;
+    END IF;
     IF v_arg1 ? 'EndDate' THEN
       UPDATE public.exams SET "EndDate" = CASE
         WHEN v_arg1->>'EndDate' ~ '^\d{4}-\d{2}-\d{2}$' AND v_arg1->>'EndDate' > "ExamDate" THEN v_arg1->>'EndDate' ELSE '' END
       WHERE "ExamID" = v_id;
     END IF;
     RETURN jsonb_build_object('success', true, 'ExamID', v_id, 'message', 'Jadwal ujian berhasil disimpan (' || v_idx || ' soal).');
+
+  ELSIF p_action = 'setActiveExamToken' THEN
+    -- Mengganti token tanpa menyentuh soal, jadi aman saat ujian berjalan
+    v_session := public.cbt_require_auth(v_token, ARRAY['GURU']);
+    PERFORM public.cbt_require_admin(v_session);
+    UPDATE public.exams SET "Token" = upper(trim(coalesce(p_args->>1, ''))) WHERE "Status" = 'Aktif';
+    GET DIAGNOSTICS v_cnt = ROW_COUNT;
+    RETURN jsonb_build_object('success', true, 'updated', v_cnt);
 
   ELSIF p_action = 'getExamSelectedQuestionIds' THEN
     v_session := public.cbt_require_auth(v_token, ARRAY['GURU']);
@@ -1281,6 +1388,7 @@ BEGIN
         'MaxAttempts', v_exam."MaxAttempts", 'AttemptsUsed', v_cnt,
         'HasToken', trim(coalesce(v_exam."Token", '')) <> '', 'RequireCamera', public.cbt_is_true(v_exam."RequireCamera"), 'Status', v_exam."Status",
         'EndDate', coalesce(v_exam."EndDate", ''),
+        'Sections', public.cbt_ringkas_subtes(v_exam."SectionsJSON"),
         'IsScheduleOpen', (v_obj->>'open')::boolean AND (v_res->>'active')::boolean,
         'ScheduleMessage', CASE WHEN (v_res->>'active')::boolean THEN v_obj->>'reason' ELSE 'Masa aktif akun telah berakhir.' END,
         'HasActiveAttempt', (v_cnt2 > 0)
@@ -1346,7 +1454,7 @@ BEGIN
       -- Acak soal jika RandomizeQuestions = TRUE
       IF public.cbt_is_true(v_exam."RandomizeQuestions") THEN
         SELECT coalesce(jsonb_agg("QuestionID"), '[]'::jsonb) INTO v_arr FROM (
-          SELECT "QuestionID" FROM public.exam_questions WHERE "ExamID" = v_id ORDER BY random()
+          SELECT "QuestionID" FROM public.exam_questions WHERE "ExamID" = v_id ORDER BY "SectionNumber", random()
         ) sq;
       ELSE
         SELECT coalesce(jsonb_agg("QuestionID" ORDER BY "OrderNumber"), '[]'::jsonb) INTO v_arr
@@ -1374,83 +1482,40 @@ BEGIN
       END LOOP;
 
       v_id2 := public.cbt_gen_id('PRT');
+      v_sections := coalesce(nullif(v_exam."SectionsJSON", ''), '[]')::jsonb;
       INSERT INTO public.exam_participants ("ParticipantID","ExamID","StudentID","NIS","StudentName","ClassName","AttemptNumber","StartTime","ServerDeadline","Status","QuestionOrderJSON","OptionOrderJSON")
       VALUES (v_id2, v_id, v_session->>'RefID', v_session->>'NIS', v_session->>'FullName', v_session->>'ClassName',
         v_cnt + 1, v_now, NOW() + make_interval(mins => coalesce(v_exam."DurationMinutes", 60)), 'IN_PROGRESS', v_arr::text, v_obj::text)
       RETURNING * INTO v_part;
-    END IF;
-
-    v_cnt := GREATEST(0, floor(extract(epoch from (v_part."ServerDeadline" - NOW())))::int);
-    IF v_cnt <= 0 THEN
-      v_res := public.cbt_submit_exam_internal(v_session, v_part."ParticipantID", true);
-      RETURN jsonb_build_object('success', false, 'autoSubmitted', true, 'message', 'Waktu pengerjaan telah habis dan jawaban dikumpulkan otomatis.', 'submitResult', v_res);
-    END IF;
-
-    -- Bangun soal tersanitasi (TANPA AnswerKey & TANPA Discussion)
-    v_arr := '[]'::jsonb;
-    v_idx := 0;
-    FOR v_txt IN SELECT val FROM jsonb_array_elements_text(v_part."QuestionOrderJSON"::jsonb) val LOOP
-      v_idx := v_idx + 1;
-      SELECT "QuestionSnapshotJSON"::jsonb INTO v_obj FROM public.exam_questions WHERE "ExamID" = v_id AND "QuestionID" = v_txt LIMIT 1;
-      IF v_obj IS NULL THEN CONTINUE; END IF;
-
-      v_res := '[]'::jsonb;
-      IF (v_obj->>'QuestionType') IN ('PG', 'PGK') THEN
-        SELECT coalesce(jsonb_agg(jsonb_build_object(
-          'OptionLabel', opt->>'OptionLabel',
-          'OptionText', coalesce(opt->>'OptionText', ''),
-          'OptionImageURL', coalesce(opt->>'OptionImageURL', '')
-        )), '[]'::jsonb) INTO v_res
-        FROM jsonb_array_elements_text(coalesce((v_part."OptionOrderJSON"::jsonb)->v_txt, '[]'::jsonb)) WITH ORDINALITY AS ord(lbl, pos)
-        JOIN jsonb_array_elements(coalesce(v_obj->'Options', '[]'::jsonb)) opt ON (opt->>'OptionLabel') = ord.lbl;
-      ELSIF (v_obj->>'QuestionType') IN ('MENJODOHKAN', 'BENAR_SALAH') THEN
-        SELECT coalesce(jsonb_agg(jsonb_build_object(
-          'OptionLabel', opt->>'OptionLabel',
-          'OptionText', coalesce(opt->>'OptionText', ''),
-          'OptionImageURL', coalesce(opt->>'OptionImageURL', '')
-        )), '[]'::jsonb) INTO v_res
-        FROM jsonb_array_elements(coalesce(v_obj->'Options', '[]'::jsonb)) opt
-        -- v6.1: pernyataan kosong dan baris pengecoh (kiri kosong) tidak ditampilkan di kolom kiri
-        WHERE NOT (public.cbt_is_blank(opt->>'OptionText') AND coalesce(opt->>'OptionImageURL', '') = '');
+      IF jsonb_array_length(v_sections) > 0 THEN
+        -- Susunan subtes disalin, jadi perubahan durasi oleh admin tidak mengganggu yang sedang mengerjakan
+        UPDATE public.exam_participants SET "SectionsJSON" = v_exam."SectionsJSON", "SectionNumber" = 1,
+          "SectionDeadline" = NOW() + public.cbt_durasi_subtes(v_exam."SectionsJSON", 1),
+          "ServerDeadline" = NOW() + (SELECT sum(public.cbt_durasi_subtes(v_exam."SectionsJSON", n::int)) FROM generate_series(1, jsonb_array_length(v_sections)) n)
+        WHERE "ParticipantID" = v_id2;
       END IF;
+    END IF;
 
-      v_arr := v_arr || jsonb_build_object(
-        'Number', v_idx,
-        'QuestionID', v_obj->>'QuestionID',
-        'QuestionType', v_obj->>'QuestionType',
-        'QuestionText', coalesce(v_obj->>'QuestionText', ''),
-        'QuestionImageURL', coalesce(v_obj->>'QuestionImageURL', ''),
-        'StimulusText', coalesce(v_obj->>'StimulusText', ''),
-        'StimulusImageURL', coalesce(v_obj->>'StimulusImageURL', ''),
-        'ImagePosition', coalesce(NULLIF(v_obj->>'ImagePosition', ''), 'bottom'),
-        'Options', v_res,
-        'MatchingChoices', CASE WHEN (v_obj->>'QuestionType') = 'MENJODOHKAN' THEN coalesce((v_part."OptionOrderJSON"::jsonb)->v_txt, '[]'::jsonb) ELSE '[]'::jsonb END
-      );
-    END LOOP;
+    RETURN public.cbt_muat_ujian(v_session, v_part."ParticipantID");
 
-    RETURN jsonb_build_object(
-      'success', true,
-      'participantId', v_part."ParticipantID",
-      'exam', jsonb_build_object('ExamID', v_exam."ExamID", 'ExamTitle', v_exam."ExamTitle", 'SubjectName', v_exam."SubjectName", 'DurationMinutes', v_exam."DurationMinutes", 'QuestionCount', jsonb_array_length(v_arr), 'MaxCheatViolations', coalesce(v_exam."MaxCheatViolations", 0), 'RequireCamera', public.cbt_is_true(v_exam."RequireCamera"), 'MinSubmitMinutes', coalesce(v_exam."MinSubmitMinutes", 0)),
-      'student', jsonb_build_object('FullName', v_session->>'FullName', 'NIS', v_session->>'NIS', 'ClassName', v_session->>'ClassName'),
-      'remainingSeconds', v_cnt,
-      'questions', v_arr,
-      'savedAnswers', coalesce((
-        SELECT jsonb_object_agg(a."QuestionID", jsonb_build_object(
-          'answer', CASE WHEN trim(coalesce(a."StudentAnswerJSON", '')) <> '' THEN a."StudentAnswerJSON"::jsonb ELSE 'null'::jsonb END,
-          'isDoubt', public.cbt_is_true(a."IsDoubt")
-        )) FROM public.answers a WHERE a."ParticipantID" = v_part."ParticipantID"
-      ), '{}'::jsonb)
-    );
+  ELSIF p_action = 'lanjutSubtes' THEN
+    v_session := public.cbt_require_auth(v_token, ARRAY['SISWA']);
+    RETURN public.cbt_muat_ujian(v_session, coalesce(p_args->>1, ''));
 
   ELSIF p_action = 'saveStudentAnswer' THEN
     v_session := public.cbt_require_auth(v_token, ARRAY['SISWA']);
     v_id := trim(coalesce(v_arg1->>'participantId', ''));
     v_id2 := trim(coalesce(v_arg1->>'questionId', ''));
-    SELECT * INTO v_part FROM public.exam_participants WHERE "ParticipantID" = v_id AND "StudentID" = v_session->>'RefID' LIMIT 1;
+    SELECT * INTO v_part FROM public.exam_participants WHERE "ParticipantID" = v_id AND "StudentID" = v_session->>'RefID' FOR UPDATE;
     IF NOT FOUND THEN RETURN jsonb_build_object('success', false, 'message', 'Sesi peserta tidak ditemukan.'); END IF;
     IF v_part."Status" <> 'IN_PROGRESS' THEN RETURN jsonb_build_object('success', false, 'code', 'EXAM_CLOSED', 'message', 'Ujian sudah dikumpulkan.'); END IF;
-    IF NOW() > v_part."ServerDeadline" + INTERVAL '30 seconds' THEN RETURN jsonb_build_object('success', false, 'code', 'TIME_EXPIRED', 'message', 'Waktu habis.'); END IF;
+    IF v_part."SectionNumber" > 0 THEN
+      -- Hanya soal dari subtes yang sedang berjalan. Kelonggaran 10 detik untuk jawaban terakhir yang masih dikirim.
+      IF NOW() > v_part."SectionDeadline" + INTERVAL '10 seconds' OR NOT EXISTS (
+           SELECT 1 FROM public.exam_questions WHERE "ExamID" = v_part."ExamID" AND "QuestionID" = v_id2 AND "SectionNumber" = v_part."SectionNumber") THEN
+        RETURN jsonb_build_object('success', false, 'code', 'SECTION_CLOSED', 'message', 'Waktu subtes ini sudah habis.');
+      END IF;
+    ELSIF NOW() > v_part."ServerDeadline" + INTERVAL '30 seconds' THEN RETURN jsonb_build_object('success', false, 'code', 'TIME_EXPIRED', 'message', 'Waktu habis.'); END IF;
 
     UPDATE public.answers SET "StudentAnswerJSON" = coalesce((v_arg1->'answer')::text, 'null'),
       "IsDoubt" = CASE WHEN public.cbt_is_true(v_arg1->>'isDoubt') THEN 'TRUE' ELSE 'FALSE' END,
@@ -1463,10 +1528,14 @@ BEGIN
         coalesce((v_arg1->'answer')::text, 'null'),
         CASE WHEN public.cbt_is_true(v_arg1->>'isDoubt') THEN 'TRUE' ELSE 'FALSE' END, v_now);
     END IF;
-    RETURN jsonb_build_object('success', true, 'remainingSeconds', GREATEST(0, floor(extract(epoch from (v_part."ServerDeadline" - NOW())))::int));
+    RETURN jsonb_build_object('success', true, 'sectionNumber', v_part."SectionNumber",
+      'remainingSeconds', GREATEST(0, ceil(extract(epoch from (coalesce(v_part."SectionDeadline", v_part."ServerDeadline") - NOW())))::int));
 
   ELSIF p_action = 'submitStudentExam' THEN
     v_session := public.cbt_require_auth(v_token, ARRAY['SISWA', 'GURU']);
+    IF v_session->>'Role' = 'SISWA' AND NOT EXISTS (SELECT 1 FROM public.exam_participants WHERE "ParticipantID" = coalesce(p_args->>1, '') AND "StudentID" = v_session->>'RefID') THEN
+      RETURN jsonb_build_object('success', false, 'message', 'Sesi peserta tidak ditemukan.');
+    END IF;
     RETURN public.cbt_submit_exam_internal(v_session, coalesce(p_args->>1, ''), public.cbt_is_true(p_args->>2));
 
   -- ======================== 8. LAPORAN, ANALISIS, MONITORING, ESSAY ========================
@@ -1483,6 +1552,8 @@ BEGIN
     v_arr := coalesce((
       SELECT jsonb_agg(jsonb_build_object(
         'Number', eq."OrderNumber",
+        'SectionNumber', eq."SectionNumber",
+        'SectionName', coalesce(coalesce(nullif(v_exam."SectionsJSON", ''), '[]')::jsonb->(eq."SectionNumber" - 1)->>'SubjectName', ''),
         'QuestionID', (eq."QuestionSnapshotJSON"::jsonb)->>'QuestionID',
         'QuestionType', (eq."QuestionSnapshotJSON"::jsonb)->>'QuestionType',
         'QuestionText', (eq."QuestionSnapshotJSON"::jsonb)->>'QuestionText',
@@ -1608,6 +1679,8 @@ BEGIN
       SELECT jsonb_agg(
         to_jsonb(p) || jsonb_build_object(
           'ExamTitle', coalesce(e."ExamTitle", '-'),
+          'SectionNumber', (public.cbt_hitung_subtes(p))."SectionNumber",
+          'Sections', public.cbt_ringkas_subtes(p."SectionsJSON"),
           'IsLoggedIn', EXISTS(
             SELECT 1 FROM public.user_sessions us JOIN public.users u ON u."UserID" = us."UserID"
             WHERE u."RefID" = p."StudentID" AND u."Role" = 'SISWA' AND us.expires_at > NOW()
@@ -2185,6 +2258,7 @@ BEGIN
         IF v_elem ? 'EndDate' THEN
           UPDATE public.exams SET "EndDate" = coalesce(v_elem->>'EndDate', '') WHERE "ExamID" = v_id;
         END IF;
+        UPDATE public.exams SET "SectionsJSON" = coalesce(v_elem->>'SectionsJSON', '') WHERE "ExamID" = v_id;
         v_cnt := v_cnt + 1;
       EXCEPTION WHEN OTHERS THEN NULL;
       END;
@@ -2204,6 +2278,7 @@ BEGIN
         ON CONFLICT ("ExamQuestionID") DO UPDATE SET
           "ExamID" = EXCLUDED."ExamID", "QuestionID" = EXCLUDED."QuestionID",
           "OrderNumber" = EXCLUDED."OrderNumber", "QuestionSnapshotJSON" = EXCLUDED."QuestionSnapshotJSON";
+        UPDATE public.exam_questions SET "SectionNumber" = coalesce((v_elem->>'SectionNumber')::int, 0) WHERE "ExamQuestionID" = v_id;
         v_cnt := v_cnt + 1;
       EXCEPTION WHEN OTHERS THEN NULL;
       END;
@@ -2229,6 +2304,9 @@ BEGIN
         )
         ON CONFLICT ("ParticipantID") DO UPDATE SET
           "Status" = EXCLUDED."Status", "SubmitTime" = EXCLUDED."SubmitTime", "MonitoringCleared" = EXCLUDED."MonitoringCleared";
+        UPDATE public.exam_participants SET "SectionsJSON" = coalesce(v_elem->>'SectionsJSON', ''),
+          "SectionNumber" = coalesce((v_elem->>'SectionNumber')::int, 0), "SectionDeadline" = (v_elem->>'SectionDeadline')::timestamptz
+        WHERE "ParticipantID" = v_id;
         v_cnt := v_cnt + 1;
       EXCEPTION WHEN OTHERS THEN NULL;
       END;
@@ -2555,7 +2633,12 @@ BEGIN
       SELECT coalesce(jsonb_agg("ParticipantID"), '[]'::jsonb) INTO v_arr FROM public.exam_participants
       WHERE "ExamID" = trim(v_arg1->>'examId') AND "Status" = 'IN_PROGRESS';
     END IF;
-    UPDATE public.exam_participants SET "ServerDeadline" = "ServerDeadline" + make_interval(mins => v_cnt)
+    -- Pada ujian bersubtes, waktu ditambahkan ke subtes yang sedang berjalan
+    FOR v_txt IN SELECT val FROM jsonb_array_elements_text(v_arr) val ORDER BY val LOOP
+      PERFORM public.cbt_majukan_subtes(v_txt);
+    END LOOP;
+    UPDATE public.exam_participants SET "ServerDeadline" = "ServerDeadline" + make_interval(mins => v_cnt),
+      "SectionDeadline" = "SectionDeadline" + make_interval(mins => v_cnt)
     WHERE "Status" = 'IN_PROGRESS' AND "ParticipantID" IN (SELECT val FROM jsonb_array_elements_text(v_arr) val)
       AND ("ExamID" IN (SELECT "ExamID" FROM public.exams e WHERE public.cbt_is_admin(v_session) OR public.cbt_is_guru_kelas(v_session) OR e."SubjectID" = ANY(public.cbt_allowed_subjects(v_session))));
     GET DIAGNOSTICS v_cnt2 = ROW_COUNT;
@@ -2755,6 +2838,14 @@ BEGIN
 END;
 $function$;
 
+CREATE OR REPLACE FUNCTION public.cbt_durasi_subtes(p_sections text, p_no integer)
+ RETURNS interval
+ LANGUAGE sql
+ IMMUTABLE
+AS $function$
+  SELECT make_interval(secs => (p_sections::jsonb->(p_no - 1)->>'Minutes')::double precision * 60);
+$function$;
+
 CREATE OR REPLACE FUNCTION public.cbt_gen_id(p_prefix text)
  RETURNS text
  LANGUAGE sql
@@ -2882,6 +2973,18 @@ BEGIN
     RETURN jsonb_build_object('score', CASE WHEN v_ok THEN v_w ELSE 0 END, 'max', v_w, 'full', v_ok, 'empty', false, 'manual', false);
   END IF;
 
+  IF v_t = 'ISIAN' THEN
+    v_sv := left(p_stu_ans #>> '{}', 200);
+    IF public.cbt_teks_isian(v_sv) = '' THEN
+      RETURN jsonb_build_object('score', 0, 'max', v_w, 'full', false, 'empty', true, 'manual', false);
+    END IF;
+    v_ok := EXISTS (
+      SELECT 1 FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(v_key) = 'array' THEN v_key ELSE '[]'::jsonb END) AS val
+      WHERE public.cbt_teks_isian(val) = public.cbt_teks_isian(v_sv) OR public.cbt_angka_isian(val) && public.cbt_angka_isian(v_sv)
+    );
+    RETURN jsonb_build_object('score', CASE WHEN v_ok THEN v_w ELSE 0 END, 'max', v_w, 'full', v_ok, 'empty', false, 'manual', false);
+  END IF;
+
   IF v_t = 'PGK' THEN
     SELECT coalesce(array_agg(upper(trim(val))), ARRAY[]::text[]) INTO v_k_arr
     FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(v_key) = 'array' THEN v_key ELSE '[]'::jsonb END) AS val;
@@ -2933,6 +3036,24 @@ AS $function$
   SELECT encode(hmac(trim(coalesce(p_plain, '')), (SELECT nilai FROM public.cbt_rahasia WHERE nama = 'kunci_sandi'), 'sha256'), 'hex');
 $function$;
 
+CREATE OR REPLACE FUNCTION public.cbt_hitung_subtes(p_part exam_participants)
+ RETURNS exam_participants
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'public'
+AS $function$
+-- Subtes yang seharusnya berjalan sekarang. Waktu terus berjalan walau peserta keluar, dan nomor subtes hanya bisa naik.
+BEGIN
+  IF coalesce(p_part."SectionNumber", 0) > 0 AND p_part."Status" = 'IN_PROGRESS' THEN
+    WHILE NOW() >= p_part."SectionDeadline" AND p_part."SectionNumber" < jsonb_array_length(p_part."SectionsJSON"::jsonb) LOOP
+      p_part."SectionNumber" := p_part."SectionNumber" + 1;
+      p_part."SectionDeadline" := p_part."SectionDeadline" + public.cbt_durasi_subtes(p_part."SectionsJSON", p_part."SectionNumber");
+    END LOOP;
+  END IF;
+  RETURN p_part;
+END;
+$function$;
+
 CREATE OR REPLACE FUNCTION public.cbt_is_admin(p_sess jsonb)
  RETURNS boolean
  LANGUAGE sql
@@ -2968,6 +3089,127 @@ AS $function$
   SELECT upper(trim(coalesce(p_val, ''))) IN ('TRUE', '1', 'YES', 'ON', 'T');
 $function$;
 
+CREATE OR REPLACE FUNCTION public.cbt_majukan_subtes(p_pid text)
+ RETURNS exam_participants
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_part public.exam_participants%ROWTYPE;
+  v_lama INT;
+BEGIN
+  SELECT * INTO v_part FROM public.exam_participants WHERE "ParticipantID" = p_pid FOR UPDATE;
+  v_lama := v_part."SectionNumber";
+  v_part := public.cbt_hitung_subtes(v_part);
+  IF v_part."SectionNumber" IS DISTINCT FROM v_lama THEN
+    UPDATE public.exam_participants SET "SectionNumber" = v_part."SectionNumber", "SectionDeadline" = v_part."SectionDeadline"
+    WHERE "ParticipantID" = p_pid;
+  END IF;
+  RETURN v_part;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.cbt_muat_ujian(p_session jsonb, p_pid text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'extensions'
+AS $function$
+-- Lembar soal untuk peserta. Pada ujian bersubtes hanya soal dan jawaban subtes yang sedang berjalan yang dikirim.
+DECLARE
+  v_session JSONB := p_session;
+  v_part public.exam_participants%ROWTYPE;
+  v_exam public.exams%ROWTYPE;
+  v_id TEXT;
+  v_txt TEXT;
+  v_obj JSONB;
+  v_res JSONB;
+  v_arr JSONB;
+  v_cnt INT;
+  v_idx INT;
+BEGIN
+  v_part := public.cbt_majukan_subtes(p_pid);
+  IF v_part."ParticipantID" IS NULL OR v_part."StudentID" IS DISTINCT FROM p_session->>'RefID' THEN
+    RETURN jsonb_build_object('success', false, 'message', 'Sesi peserta tidak ditemukan.');
+  END IF;
+  IF v_part."Status" <> 'IN_PROGRESS' THEN
+    RETURN jsonb_build_object('success', false, 'code', 'EXAM_CLOSED', 'message', 'Ujian sudah dikumpulkan.');
+  END IF;
+  v_id := v_part."ExamID";
+  SELECT * INTO v_exam FROM public.exams WHERE "ExamID" = v_id;
+  IF NOT FOUND THEN RETURN jsonb_build_object('success', false, 'message', 'Data ujian tidak ditemukan.'); END IF;
+
+  v_cnt := GREATEST(0, ceil(extract(epoch from (coalesce(v_part."SectionDeadline", v_part."ServerDeadline") - NOW())))::int);
+  IF v_cnt <= 0 THEN
+    v_res := public.cbt_submit_exam_internal(v_session, v_part."ParticipantID", true);
+    RETURN jsonb_build_object('success', false, 'autoSubmitted', true, 'message', 'Waktu pengerjaan telah habis dan jawaban dikumpulkan otomatis.', 'submitResult', v_res);
+  END IF;
+
+  -- Bangun soal tersanitasi (TANPA AnswerKey & TANPA Discussion)
+  v_arr := '[]'::jsonb;
+  v_idx := 0;
+  FOR v_txt IN SELECT val FROM jsonb_array_elements_text(v_part."QuestionOrderJSON"::jsonb) val LOOP
+    SELECT "QuestionSnapshotJSON"::jsonb INTO v_obj FROM public.exam_questions
+    WHERE "ExamID" = v_id AND "QuestionID" = v_txt AND (v_part."SectionNumber" = 0 OR "SectionNumber" = v_part."SectionNumber") LIMIT 1;
+    IF v_obj IS NULL THEN CONTINUE; END IF;
+    v_idx := v_idx + 1;
+
+    v_res := '[]'::jsonb;
+    IF (v_obj->>'QuestionType') IN ('PG', 'PGK') THEN
+      SELECT coalesce(jsonb_agg(jsonb_build_object(
+        'OptionLabel', opt->>'OptionLabel',
+        'OptionText', coalesce(opt->>'OptionText', ''),
+        'OptionImageURL', coalesce(opt->>'OptionImageURL', '')
+      ) ORDER BY ord.pos), '[]'::jsonb) INTO v_res
+      FROM jsonb_array_elements_text(coalesce((v_part."OptionOrderJSON"::jsonb)->v_txt, '[]'::jsonb)) WITH ORDINALITY AS ord(lbl, pos)
+      JOIN jsonb_array_elements(coalesce(v_obj->'Options', '[]'::jsonb)) opt ON (opt->>'OptionLabel') = ord.lbl;
+    ELSIF (v_obj->>'QuestionType') IN ('MENJODOHKAN', 'BENAR_SALAH') THEN
+      SELECT coalesce(jsonb_agg(jsonb_build_object(
+        'OptionLabel', opt->>'OptionLabel',
+        'OptionText', coalesce(opt->>'OptionText', ''),
+        'OptionImageURL', coalesce(opt->>'OptionImageURL', '')
+      )), '[]'::jsonb) INTO v_res
+      FROM jsonb_array_elements(coalesce(v_obj->'Options', '[]'::jsonb)) opt
+      -- v6.1: pernyataan kosong dan baris pengecoh (kiri kosong) tidak ditampilkan di kolom kiri
+      WHERE NOT (public.cbt_is_blank(opt->>'OptionText') AND coalesce(opt->>'OptionImageURL', '') = '');
+    END IF;
+
+    v_arr := v_arr || jsonb_build_object(
+      'Number', v_idx,
+      'QuestionID', v_obj->>'QuestionID',
+      'QuestionType', v_obj->>'QuestionType',
+      'QuestionText', coalesce(v_obj->>'QuestionText', ''),
+      'QuestionImageURL', coalesce(v_obj->>'QuestionImageURL', ''),
+      'StimulusText', coalesce(v_obj->>'StimulusText', ''),
+      'StimulusImageURL', coalesce(v_obj->>'StimulusImageURL', ''),
+      'ImagePosition', coalesce(NULLIF(v_obj->>'ImagePosition', ''), 'bottom'),
+      'Options', v_res,
+      'MatchingChoices', CASE WHEN (v_obj->>'QuestionType') = 'MENJODOHKAN' THEN coalesce((v_part."OptionOrderJSON"::jsonb)->v_txt, '[]'::jsonb) ELSE '[]'::jsonb END
+    );
+  END LOOP;
+
+  RETURN jsonb_build_object(
+    'success', true,
+    'participantId', v_part."ParticipantID",
+    'exam', jsonb_build_object('ExamID', v_exam."ExamID", 'ExamTitle', v_exam."ExamTitle", 'SubjectName', v_exam."SubjectName", 'DurationMinutes', v_exam."DurationMinutes", 'QuestionCount', jsonb_array_length(v_arr), 'MaxCheatViolations', coalesce(v_exam."MaxCheatViolations", 0), 'RequireCamera', public.cbt_is_true(v_exam."RequireCamera"), 'MinSubmitMinutes', coalesce(v_exam."MinSubmitMinutes", 0)),
+    'student', jsonb_build_object('FullName', v_session->>'FullName', 'NIS', v_session->>'NIS', 'ClassName', v_session->>'ClassName'),
+    'remainingSeconds', v_cnt,
+    'sectionNumber', v_part."SectionNumber",
+    'sections', public.cbt_ringkas_subtes(v_part."SectionsJSON"),
+    'questions', v_arr,
+    'savedAnswers', coalesce((
+      SELECT jsonb_object_agg(a."QuestionID", jsonb_build_object(
+        'answer', CASE WHEN trim(coalesce(a."StudentAnswerJSON", '')) <> '' THEN a."StudentAnswerJSON"::jsonb ELSE 'null'::jsonb END,
+        'isDoubt', public.cbt_is_true(a."IsDoubt")
+      )) FROM public.answers a WHERE a."ParticipantID" = v_part."ParticipantID"
+        AND (v_part."SectionNumber" = 0 OR EXISTS (SELECT 1 FROM public.exam_questions eq
+             WHERE eq."ExamID" = v_id AND eq."QuestionID" = a."QuestionID" AND eq."SectionNumber" = v_part."SectionNumber"))
+    ), '{}'::jsonb)
+  );
+END;
+$function$;
+
 CREATE OR REPLACE FUNCTION public.cbt_now_str()
  RETURNS text
  LANGUAGE sql
@@ -2975,6 +3217,48 @@ CREATE OR REPLACE FUNCTION public.cbt_now_str()
  SET search_path TO 'public'
 AS $function$
   SELECT to_char(NOW() AT TIME ZONE public.cbt_get_tz_iana(), 'YYYY-MM-DD HH24:MI:SS');
+$function$;
+
+CREATE OR REPLACE FUNCTION public.cbt_rapikan_subtes(p_sections jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'public'
+AS $function$
+-- Memeriksa susunan subtes dari admin dan mengembalikannya dalam bentuk baku
+DECLARE
+  el JSONB;
+  v_nama TEXT;
+  v_jml TEXT;
+  v_mnt TEXT;
+  hasil JSONB := '[]'::jsonb;
+BEGIN
+  IF jsonb_array_length(p_sections) > 20 THEN RAISE EXCEPTION 'Paling banyak 20 subtes.'; END IF;
+  FOR el IN SELECT * FROM jsonb_array_elements(p_sections) LOOP
+    SELECT "SubjectName" INTO v_nama FROM public.subjects WHERE "SubjectID" = el->>'SubjectID';
+    IF NOT FOUND THEN RAISE EXCEPTION 'Subtes tidak ditemukan. Muat ulang halaman lalu coba lagi.'; END IF;
+    IF NOT EXISTS (SELECT 1 FROM public.question_banks WHERE "BankID" = el->>'BankID') THEN
+      RAISE EXCEPTION 'Pilih naskah soal untuk %.', v_nama;
+    END IF;
+    IF hasil @> jsonb_build_array(jsonb_build_object('BankID', el->>'BankID')) THEN
+      RAISE EXCEPTION 'Naskah untuk % sudah dipakai subtes lain.', v_nama;
+    END IF;
+    v_jml := coalesce(el->>'Count', '');
+    v_mnt := coalesce(el->>'Minutes', '');
+    IF v_jml !~ '^[0-9]{1,3}$' OR v_jml::int NOT BETWEEN 1 AND 200 THEN
+      RAISE EXCEPTION 'Jumlah soal % harus 1 sampai 200.', v_nama;
+    END IF;
+    IF v_mnt !~ '^[0-9]{1,3}([.][0-9]{1,2})?$' OR v_mnt::numeric NOT BETWEEN 0.5 AND 300 THEN
+      RAISE EXCEPTION 'Durasi % harus 0,5 sampai 300 menit.', v_nama;
+    END IF;
+    hasil := hasil || jsonb_build_object('SubjectID', el->>'SubjectID', 'SubjectName', v_nama, 'BankID', el->>'BankID',
+      'Count', v_jml::int, 'Minutes', trim_scale(v_mnt::numeric));
+  END LOOP;
+  IF (SELECT sum((x->>'Minutes')::numeric) FROM jsonb_array_elements(hasil) x) > 330 THEN
+    RAISE EXCEPTION 'Total durasi paling lama 330 menit.';
+  END IF;
+  RETURN hasil;
+END;
 $function$;
 
 CREATE OR REPLACE FUNCTION public.cbt_recalc_participant(p_pid text)
@@ -3097,6 +3381,15 @@ BEGIN
   END IF;
   RETURN v_sess;
 END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.cbt_ringkas_subtes(p_sections text)
+ RETURNS jsonb
+ LANGUAGE sql
+ IMMUTABLE
+AS $function$
+  SELECT coalesce(jsonb_agg(jsonb_build_object('Name', el->>'SubjectName', 'Count', el->'Count', 'Minutes', el->'Minutes') ORDER BY n), '[]'::jsonb)
+  FROM jsonb_array_elements(coalesce(nullif(p_sections, ''), '[]')::jsonb) WITH ORDINALITY t(el, n);
 $function$;
 
 CREATE OR REPLACE FUNCTION public.cbt_set_student_access(p_sid text, p jsonb)
@@ -3230,7 +3523,8 @@ DECLARE
   v_sh_sc BOOLEAN;
   v_sh_di BOOLEAN;
 BEGIN
-  SELECT * INTO v_part FROM public.exam_participants WHERE "ParticipantID" = p_pid LIMIT 1;
+  -- Dikunci supaya dua permintaan bersamaan tidak membuat dua hasil
+  SELECT * INTO v_part FROM public.exam_participants WHERE "ParticipantID" = p_pid FOR UPDATE;
   IF NOT FOUND THEN
     RETURN jsonb_build_object('success', false, 'message', 'Data peserta ujian tidak ditemukan.');
   END IF;
@@ -3245,7 +3539,12 @@ BEGIN
     RETURN jsonb_build_object('success', false, 'message', 'Data ujian tidak ditemukan.');
   END IF;
 
-  IF NOT p_is_auto AND coalesce(p_session->>'Role', '') = 'SISWA' AND coalesce(v_exam."MinSubmitMinutes", 0) > 0 THEN
+  IF v_part."SectionNumber" > 0 THEN
+    IF NOT p_is_auto AND coalesce(p_session->>'Role', '') = 'SISWA'
+       AND (public.cbt_hitung_subtes(v_part))."SectionNumber" < jsonb_array_length(v_part."SectionsJSON"::jsonb) THEN
+      RETURN jsonb_build_object('success', false, 'message', 'Ujian baru bisa dikumpulkan pada subtes terakhir.');
+    END IF;
+  ELSIF NOT p_is_auto AND coalesce(p_session->>'Role', '') = 'SISWA' AND coalesce(v_exam."MinSubmitMinutes", 0) > 0 THEN
     IF ((coalesce(v_exam."DurationMinutes", 60) * 60) - GREATEST(0, floor(extract(epoch from (v_part."ServerDeadline" - NOW())))::int)) < (v_exam."MinSubmitMinutes" * 60) THEN
       RETURN jsonb_build_object('success', false, 'message', 'Belum dapat mengumpulkan ujian. Minimal waktu pengerjaan adalah ' || v_exam."MinSubmitMinutes" || ' menit.');
     END IF;
@@ -3318,6 +3617,17 @@ BEGIN
     'message', 'Ujian berhasil dikumpulkan!'
   );
 END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.cbt_teks_isian(p_val text)
+ RETURNS text
+ LANGUAGE sql
+ IMMUTABLE
+AS $function$
+  -- Huruf besar/kecil, spasi berlebih, spasi di sekitar angka dan tanda, serta titik di akhir tidak dibedakan
+  SELECT rtrim(regexp_replace(regexp_replace(regexp_replace(regexp_replace(
+    trim(lower(replace(replace(translate(coalesce(p_val, ''), '−–', '--'), chr(160), ' '), chr(8239), ' '))),
+    '\s+', ' ', 'g'), '\s*([-+*/=:%(),.])\s*', '\1', 'g'), '([0-9]) (?=[^0-9])', '\1', 'g'), '([^0-9]) (?=[0-9])', '\1', 'g'), '.');
 $function$;
 
 CREATE OR REPLACE FUNCTION public.izin_unggah_berlaku(p_nama text)

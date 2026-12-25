@@ -35,12 +35,20 @@ Angka berasal dari ringkasan hasil pencarian media, belum dicocokkan dengan doku
 ## Tahap
 1. **Fondasi: selesai.** Pemasangan database dan identitas. Lolos uji di PostgreSQL lokal, belum dipasang di Supabase asli.
    `SUPABASE_CONFIG` di `index.html` masih contoh; tunggu Project URL dan publishable key dari pemilik.
-2. **Mesin ujian: berikutnya.** Timer per subtes yang dijaga server, pindah otomatis, tidak bisa kembali ke subtes sebelumnya.
-   Isian singkat dikoreksi otomatis (sekarang `ESSAY` dikoreksi manual).
-3. **Hasil.** Skor per subtes tanpa nilai minus dan tanpa KKM, peringkat, grafik kemajuan, subtes terlemah.
+2. **Mesin ujian: selesai di branch `tahap-2-mesin-ujian`.** Lolos uji lokal, belum dipasang di Supabase asli. Lihat "Cara kerja subtes".
+3. **Hasil: berikutnya.** Skor per subtes tanpa nilai minus dan tanpa KKM, peringkat, grafik kemajuan, subtes terlemah.
    Mulai dari skor berbobot kesulitan dan sebut "perkiraan skor"; IRT menunggu peserta cukup banyak.
 4. **Isi.** Skill penyusun soal UTBK dan paket tryout pertama.
 
+## Cara kerja subtes
+- `exams.SectionsJSON` menyimpan susunan subtes (`SubjectID`, `SubjectName`, `BankID`, `Count`, `Minutes`). Kosong berarti ujian biasa dengan satu timer.
+- Saat siswa mulai, susunan disalin ke `exam_participants`. Perubahan durasi oleh admin hanya berlaku untuk peserta yang mulai sesudahnya.
+- `cbt_hitung_subtes` menentukan subtes yang berjalan dari jam server. Nomor subtes hanya bisa naik, dan waktu tetap berjalan walau siswa keluar.
+- `cbt_muat_ujian` hanya mengirim soal subtes yang sedang berjalan. Layar siswa memanggil `lanjutSubtes` saat waktunya habis.
+- Setelah ada peserta, naskah dan jumlah soal terkunci. Mengganti token memakai `setActiveExamToken`, jangan `saveExam`.
+- `ISIAN` memakai `AnswerKeys` (daftar jawaban yang diterima, dipisah titik koma di layar, Excel, dan Word). Aturan pencocokan ada di `cbt_teks_isian` dan `cbt_angka_isian`.
+
 ## Menguji
+Mesin ujian: jalankan juga `uji/uji-mesin-ujian.sql` (semua perubahannya dibatalkan di akhir).
 Pasang `uji/supabase-tiruan.sql` lalu `database/pasang.sql` di database PostgreSQL lokal yang kosong. Jalankan `index.html` dengan Playwright,
 arahkan permintaan `rpc/cbt_api` ke database itu sebagai role `anon`, lalu uji alur admin sampai siswa, termasuk layar 360 px.
