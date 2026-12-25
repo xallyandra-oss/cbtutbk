@@ -34,7 +34,7 @@ Angka berasal dari ringkasan hasil pencarian media, belum dicocokkan dengan doku
 
 ## Tahap
 1. **Fondasi: selesai.** Pemasangan database dan identitas. Lolos uji di PostgreSQL lokal, belum dipasang di Supabase asli.
-   `SUPABASE_CONFIG` di `index.html` masih contoh; tunggu Project URL dan publishable key dari pemilik.
+   `SUPABASE_CONFIG` di `index.html` sudah berisi Project URL dan publishable key proyek asli.
 2. **Mesin ujian: selesai di branch `tahap-2-mesin-ujian`.** Lolos uji lokal, belum dipasang di Supabase asli. Lihat "Cara kerja subtes".
 3. **Hasil: berikutnya.** Skor per subtes tanpa nilai minus dan tanpa KKM, peringkat, grafik kemajuan, subtes terlemah.
    Mulai dari skor berbobot kesulitan dan sebut "perkiraan skor"; IRT menunggu peserta cukup banyak.
